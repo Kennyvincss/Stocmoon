@@ -22,7 +22,26 @@ async function guarded(tx: Sql, lockKey: number) {
   await tx`select pg_advisory_xact_lock(${lockKey})`;
 }
 
+/**
+ * Ends this app's own sessions that have sat idle inside a transaction for over a minute (a serverless function
+ * frozen mid-transaction keeps its locks until the server ends it). Our transactions never idle that long, so only
+ * abandoned ones are hit. Best effort: without permission it does nothing. Returns how many were ended.
+ */
+export async function endAbandonedTransactions(sql: Sql, olderThanSeconds = 60): Promise<number> {
+  try {
+    const rows = await sql<{ ended: boolean }[]>`
+      select pg_terminate_backend(pid) as ended from pg_stat_activity
+      where datname = current_database() and usename = current_user and pid <> pg_backend_pid()
+        and state in ('idle in transaction', 'idle in transaction (aborted)')
+        and state_change < now() - make_interval(secs => ${olderThanSeconds})`;
+    return rows.filter((r) => r.ended).length;
+  } catch {
+    return 0;
+  }
+}
+
 export async function ensureSchema(sql: Sql): Promise<string[]> {
+  await endAbandonedTransactions(sql);
   await sql.begin(async (tx) => {
     await guarded(tx as unknown as Sql, 7_401_001);
     await tx`create table if not exists schema_migrations (version text primary key, applied_at timestamptz not null default now())`;

@@ -6,7 +6,7 @@ import { cached } from "./cache";
 import { chainClient } from "./chain";
 import { db } from "./db";
 import { serverEnv } from "./env";
-import { withSchema } from "./sync";
+import { background, withSchema } from "./sync";
 
 export interface OnchainAsset {
   registered: boolean;
@@ -188,7 +188,7 @@ export async function getStocks(): Promise<StocksResponse> {
   try {
     const r = await cached("stocks:api", API_TTL, async () => {
       const res = await fetchAllTokenizedStocks({ baseUrl: serverEnv.tokenizedStocksApi });
-      void persist(res.stocks, res.pages, res.skipped);
+      background(() => persist(res.stocks, res.pages, res.skipped));
       return res;
     });
     base = { stocks: r.value.stocks, fetchedAt: r.value.fetchedAt, source: r.stale ? "cache" : "live", stale: r.stale, error: r.error };

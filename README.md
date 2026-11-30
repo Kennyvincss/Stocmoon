@@ -34,7 +34,7 @@ packages/core/     Shared TS: Tokenized Stocks API client, feed calendar, settle
 web/               Next.js 16 app (UI + API routes)
 services/          Node services: migrate, assets:sync, indexer, keeper, relayer, snapshotter, create-event
 db/migrations/     PostgreSQL schema (Supabase compatible)
-docs/              RESEARCH.md · ARCHITECTURE.md · CHECKLIST.md · RAILWAY.md · OPERATOR.md
+docs/              RESEARCH.md · ARCHITECTURE.md · CHECKLIST.md · RAILWAY.md · OPERATOR.md · PARIMUTUEL.md (plan)
 scripts/local/     Local end-to-end harness (two anvil chains + synthetic fixture API)
 ```
 

@@ -34,7 +34,7 @@ packages/core/     Shared TS: Tokenized Stocks API client, feed calendar, settle
 web/               Next.js 16 app (UI + API routes)
 services/          Node services: migrate, assets:sync, indexer, keeper, relayer, snapshotter, create-event
 db/migrations/     PostgreSQL schema (Supabase compatible)
-docs/              RESEARCH.md · ARCHITECTURE.md · CHECKLIST.md
+docs/              RESEARCH.md · ARCHITECTURE.md · CHECKLIST.md · RAILWAY.md · OPERATOR.md
 scripts/local/     Local end-to-end harness (two anvil chains + synthetic fixture API)
 ```
 
@@ -137,9 +137,11 @@ Private keys live only in server/service environments — never in `NEXT_PUBLIC_
 
 ## Hosting the bots
 
-`pnpm bot` runs everything that has to happen on a schedule — the Chainlink price mirror, the 24H/7D keeper and the
-intraday operator — in one process with one wallet. It needs an always-on machine:
+`pnpm bot` runs everything that has to happen on a schedule — the Chainlink price mirror, the 24H/7D keeper, the
+intraday operator and (with `DATABASE_URL`) the database indexer — in one process with one wallet. It needs an
+always-on machine:
 
+- **Railway** (recommended): `railway.json` + `services/Dockerfile` — step by step in [`docs/RAILWAY.md`](docs/RAILWAY.md)
 - any computer: `pnpm bot` (settings in `services/.env`, see `services/server.env.example`)
 - a Linux server (Oracle Cloud, Hetzner, DigitalOcean…): `scripts/server/setup.sh` installs it as a service — see `docs/ORACLE.md`
 - GitHub Actions workflows exist as a manual backup only: GitHub starts scheduled runs hours late.

@@ -52,8 +52,9 @@ The build environment could not reach the Coinbase API or Base RPC, so live-netw
 - ✅ Live at https://stocmoon.vercel.app (real Tokenized Stocks API data, live Alpaca chart, ticker)
 - ✅ Intraday 5m/15m/1H markets for all 13 stocks, extended hours, activity-gated; operator publishes token prices (× multiplier)
 - ✅ Leaderboard / history / profiles work on serverless: on-demand schema + indexing via Blockscout (Base RPC caps getLogs to 200 blocks)
-- 🟡 Always-on bot host — `pnpm bot` + `scripts/server/setup.sh` ready; needs a server (Railway / VPS) or a PC
-- 🟡 Database — free Supabase project + `DATABASE_URL` in Vercel
+- ✅ Bot container: `services/Dockerfile` + `railway.json` (image built and run locally; indexer backfills ~1.2k blocks/s)
+- 🟡 Always-on bot host — Railway service + variables (docs/RAILWAY.md)
+- ✅ Database — Supabase connected to Vercel (schema auto-created; stuck-lock self-heal)
 - ⏳ External security audit (contracts are unaudited)
 - ⏳ Legal/compliance review before any real-money use
 

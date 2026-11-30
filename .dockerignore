@@ -1,0 +1,10 @@
+**/node_modules
+**/.env
+**/.env.*
+!**/.env.example
+web/.next
+contracts/out
+contracts/cache
+contracts/lib
+.git
+.e2e

@@ -2,8 +2,9 @@ import type { Address, Hex, Log, PublicClient } from "viem";
 
 /**
  * Contract event history. Public Base RPCs cap eth_getLogs to small block ranges (Base Sepolia: 200 blocks), so
- * history is read from the chain's Blockscout explorer API (no key, no range limit, includes timestamps) and falls
- * back to the RPC in adaptively sized chunks. Results are viem-compatible logs, oldest first.
+ * history is read from explorer APIs (no range limit, include timestamps): Blockscout (no key), then Etherscan V2
+ * when ETHERSCAN_API_KEY is set, then the RPC in adaptively sized chunks. A source that fails is skipped for a few
+ * minutes so a degraded explorer doesn't slow every request. Results are viem-compatible logs, oldest first.
  */
 export const LOGS_APIS: Record<number, string> = {
   84532: "https://base-sepolia.blockscout.com/api",
@@ -20,6 +21,8 @@ export interface LogsQuery {
   topics?: (Hex | null)[];
   /** explorer API base (default per chain); "none" disables it */
   logsApi?: string;
+  /** Etherscan V2 key (default: ETHERSCAN_API_KEY) */
+  etherscanKey?: string;
   rpcChunk?: bigint;
 }
 
@@ -41,12 +44,18 @@ interface ExplorerLog {
 
 const hexNum = (h: string) => (h && h !== "0x" ? Number(BigInt(h)) : 0);
 
-async function fromExplorer(api: string, q: LogsQuery): Promise<TimedLog[]> {
+const ETHERSCAN_V2 = "https://api.etherscan.io/v2/api";
+const EXPLORER_TIMEOUT_MS = 10_000;
+const SKIP_FAILED_MS = 5 * 60_000;
+const failedAt = new Map<string, number>();
+
+async function fromExplorer(api: string, q: LogsQuery, extra: Record<string, string> = {}): Promise<TimedLog[]> {
   const out: TimedLog[] = [];
   const seen = new Set<string>();
   let from = q.fromBlock;
   for (let page = 0; page < 200; page++) {
     const u = new URL(api);
+    for (const [k, v] of Object.entries(extra)) u.searchParams.set(k, v);
     u.searchParams.set("module", "logs");
     u.searchParams.set("action", "getLogs");
     u.searchParams.set("address", q.address);
@@ -58,12 +67,12 @@ async function fromExplorer(api: string, q: LogsQuery): Promise<TimedLog[]> {
     for (let a = 0; a < set.length; a++) {
       for (let b = a + 1; b < set.length; b++) u.searchParams.set(`topic${set[a]}_${set[b]}_opr`, "and");
     }
-    const res = await fetch(u, { signal: AbortSignal.timeout(20_000) });
+    const res = await fetch(u, { signal: AbortSignal.timeout(EXPLORER_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`explorer logs HTTP ${res.status}`);
-    const body = (await res.json()) as { status: string; message: string; result: ExplorerLog[] | null };
+    const body = (await res.json()) as { status: string; message: string; result: ExplorerLog[] | string | null };
     const rows = Array.isArray(body.result) ? body.result : [];
-    if (body.status !== "1" && rows.length === 0 && !/no logs found/i.test(body.message)) {
-      throw new Error(`explorer logs: ${body.message}`);
+    if (body.status !== "1" && rows.length === 0 && !/no (logs|records) found/i.test(`${body.message} ${body.result}`)) {
+      throw new Error(`explorer logs: ${body.message} ${typeof body.result === "string" ? body.result : ""}`);
     }
     for (const r of rows) {
       const key = `${r.transactionHash}:${r.logIndex}`;
@@ -110,8 +119,23 @@ async function fromRpc(q: LogsQuery): Promise<TimedLog[]> {
   return out;
 }
 
+/** Full history for the range, or an error — never a silently partial result (RPC fallback is capped at 50k blocks). */
 export async function getContractLogs(q: LogsQuery): Promise<TimedLog[]> {
-  return (await getContractLogsRange(q)).logs;
+  const r = await getContractLogsRange({ ...q, maxRpcBlocks: 50_000n });
+  if (r.toBlock < q.toBlock) throw new Error("event history unavailable: explorer APIs failed and the range is too large for the RPC");
+  return r.logs;
+}
+
+/** Explorer sources to try, in order, skipping ones that failed in the last few minutes. */
+function explorers(q: LogsQuery): { id: string; run: () => Promise<TimedLog[]> }[] {
+  const out: { id: string; run: () => Promise<TimedLog[]> }[] = [];
+  const blockscout = q.logsApi === "none" ? undefined : (q.logsApi ?? LOGS_APIS[q.chainId]);
+  if (blockscout) out.push({ id: blockscout, run: () => fromExplorer(blockscout, q) });
+  const key = q.etherscanKey ?? (typeof process !== "undefined" ? process.env.ETHERSCAN_API_KEY : undefined);
+  if (key && q.logsApi !== "none") {
+    out.push({ id: `etherscan:${q.chainId}`, run: () => fromExplorer(ETHERSCAN_V2, q, { chainid: String(q.chainId), apikey: key }) });
+  }
+  return out.filter((e) => Date.now() - (failedAt.get(e.id) ?? 0) > SKIP_FAILED_MS);
 }
 
 /**
@@ -120,12 +144,13 @@ export async function getContractLogs(q: LogsQuery): Promise<TimedLog[]> {
  */
 export async function getContractLogsRange(q: LogsQuery & { maxRpcBlocks?: bigint }): Promise<{ logs: TimedLog[]; toBlock: bigint }> {
   if (q.toBlock < q.fromBlock) return { logs: [], toBlock: q.toBlock };
-  const api = q.logsApi === "none" ? undefined : (q.logsApi ?? LOGS_APIS[q.chainId]);
-  if (api) {
+  for (const e of explorers(q)) {
     try {
-      return { logs: await fromExplorer(api, q), toBlock: q.toBlock };
+      const logs = await e.run();
+      failedAt.delete(e.id);
+      return { logs, toBlock: q.toBlock };
     } catch {
-      /* fall back to the RPC */
+      failedAt.set(e.id, Date.now()); // try the next source
     }
   }
   const cap = q.maxRpcBlocks && q.fromBlock + q.maxRpcBlocks - 1n < q.toBlock ? q.fromBlock + q.maxRpcBlocks - 1n : q.toBlock;

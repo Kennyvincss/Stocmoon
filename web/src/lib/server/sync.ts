@@ -40,7 +40,10 @@ export async function ensureIndexed(): Promise<void> {
         inflight = null;
       }
     })();
-    await inflight;
+    // pages wait a few seconds at most; a longer catch-up keeps running after the response (after())
+    const run = inflight;
+    background(() => run.catch(() => {}));
+    await Promise.race([run, new Promise((res) => setTimeout(res, 4_000))]);
   } catch (e) {
     // indexing problems must never break the page; it retries on the next request
     console.error("[sync] indexing failed:", (e as Error).message.slice(0, 200));

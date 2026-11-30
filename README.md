@@ -127,6 +127,7 @@ fixture tokens** (`FIXTA`, `FIXTB`, …) — never point a public deployment at 
 | web (public) | `NEXT_PUBLIC_CHAIN_ID`, `NEXT_PUBLIC_MARKETS_ADDRESS`, `NEXT_PUBLIC_LENS_ADDRESS`, `NEXT_PUBLIC_ORACLE_ADDRESS`, `NEXT_PUBLIC_USDC_ADDRESS` | Contracts (no secrets) |
 | web (public) | `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`, `NEXT_PUBLIC_APP_URL` | Wallet transport, WalletConnect, share links |
 | web (server) | `RPC_URL`, `MAINNET_RPC_URL`, `DATABASE_URL`, `DEPLOY_BLOCK` | Reads, history, persistence |
+| web + services | `ETHERSCAN_API_KEY` | Optional second source for event history (Etherscan V2) when Blockscout is slow; public Base RPCs only allow 200-block log queries |
 | web (server) | `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET` (or `PYTH_API_KEY`) | Optional: live second-by-second chart prices (display only; Alpaca free plan = real-time IEX). Without them the chart shows the Chainlink reference price |
 | web (server) | `BLOCKED_COUNTRIES`, `ALLOW_UNKNOWN_COUNTRY`, `ELIGIBILITY_SIGNER_PRIVATE_KEY`, `IP_HASH_SALT` | Compliance |
 | services | `KEEPER_PRIVATE_KEY`, `RELAYER_PRIVATE_KEY`, `KEEPER_*`, `INDEXER_*`, `RELAYER_*` | See `services/.env.example` |

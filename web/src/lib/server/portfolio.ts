@@ -4,7 +4,7 @@ import { publicEnv } from "../public-env";
 import { chainClient } from "./chain";
 import { db } from "./db";
 import { marketEvents } from "./logs";
-import { listMarkets, type MarketView } from "./markets";
+import { listMarkets, marketsByIds, type MarketView } from "./markets";
 
 export type Bucket = "open" | "pending" | "claimable" | "closed";
 
@@ -98,13 +98,17 @@ async function historyFromLogs(address: Address): Promise<HistoryItem[]> {
 }
 
 export async function getPortfolio(address: Address): Promise<PortfolioResponse> {
-  const markets = await listMarkets();
+  const listed = await listMarkets();
   const positions: PositionView[] = [];
   let estOpen = 0n;
   let claimableTotal = 0n;
   let feesTotal = 0n;
 
   const dbHist = await historyFromDb(address).catch(() => null);
+  // markets this wallet traded that are older than the market list (from the indexed history)
+  const have = new Set(listed.map((m) => m.id));
+  const missing = [...(dbHist?.perMarket.keys() ?? [])].filter((id) => !have.has(id));
+  const markets = missing.length ? [...listed, ...(await marketsByIds(missing).catch(() => []))] : listed;
 
   if (publicEnv.lens && markets.length) {
     const c = chainClient();

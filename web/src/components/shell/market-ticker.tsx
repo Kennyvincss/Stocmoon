@@ -14,6 +14,11 @@ import { StockLogo } from "@/components/common";
 import type { MarketView } from "@/lib/server/markets";
 
 const label = (d: number) => DURATION_LABELS[d] ?? `${Math.round(d / 60)}m`;
+/** Short markets settle on Hyperliquid's 24/7 stock perps unless this deployment uses Alpaca (US hours only). */
+const ALWAYS_OPEN = process.env.NEXT_PUBLIC_INTRADAY_SOURCE !== "alpaca";
+const US_SESSION: Record<string, string> = {
+  "pre-market": "pre-market", regular: "open", "post-market": "after-hours", overnight: "closed (overnight)", closed: "closed",
+};
 const sym = (s?: string) => (s ?? "?").replace(/c$/, "");
 
 /**
@@ -23,10 +28,9 @@ const sym = (s?: string) => (s ?? "?").replace(/c$/, "");
 export function MarketTicker() {
   const now = useNow(1_000);
   const q = useMarkets({ phase: "trading" });
-  const markets = useMemo(
-    () => [...(q.data?.markets ?? [])].sort((a, b) => a.tradingEndsAt - b.tradingEndsAt).slice(0, 40),
-    [q.data],
-  );
+  const all = useMemo(() => q.data?.markets ?? [], [q.data]);
+  // scrolling items: the next markets to close; the duration counts below use every open market
+  const markets = useMemo(() => [...all].sort((a, b) => a.tradingEndsAt - b.tradingEndsAt).slice(0, 40), [all]);
 
   // session info only needs minute resolution
   const minute = Math.floor(now / 60_000);
@@ -44,7 +48,7 @@ export function MarketTicker() {
 
   const intraday = new Map<number, number>();
   const long = new Map<number, number>();
-  for (const m of markets) {
+  for (const m of all) {
     const bucket = isIntradayDuration(m.duration) ? intraday : long;
     bucket.set(m.duration, (bucket.get(m.duration) ?? 0) + 1);
   }
@@ -53,7 +57,11 @@ export function MarketTicker() {
 
   const items: React.ReactNode[] = [];
   items.push(
-    session.open ? (
+    ALWAYS_OPEN ? (
+      <span key="status" className="font-semibold text-up">
+        ● OPEN 24/7 — every stock, 5m to 30D, nights and weekends included · US exchanges {US_SESSION[sessionAt(minute * 60_000)] ?? "closed"}
+      </span>
+    ) : session.open ? (
       <span key="status" className="font-semibold text-up">
         ● {session.label} — short markets for actively trading stocks until {session.end ? formatEt(session.end).replace(/^\w+ /, "") : "the close"}
       </span>
@@ -63,8 +71,13 @@ export function MarketTicker() {
       </span>
     ),
   );
-  if (intraday.size) items.push(<span key="intra">Live now: {fmtBucket(intraday)}</span>);
-  if (long.size) items.push(<span key="long">Open around the clock: {fmtBucket(long)}</span>);
+  if (ALWAYS_OPEN) {
+    const all = new Map([...intraday, ...long]);
+    if (all.size) items.push(<span key="all">Live now: {fmtBucket(all)}</span>);
+  } else {
+    if (intraday.size) items.push(<span key="intra">Live now: {fmtBucket(intraday)}</span>);
+    if (long.size) items.push(<span key="long">Open around the clock: {fmtBucket(long)}</span>);
+  }
   for (const m of markets) items.push(<TickerMarket key={m.id} m={m} now={now} />);
   if (!q.isLoading && markets.length === 0) items.push(<span key="none">No markets open right now</span>);
 

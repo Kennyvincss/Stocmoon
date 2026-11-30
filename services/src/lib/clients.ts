@@ -1,4 +1,4 @@
-import { createPublicClient, createWalletClient, http, type PublicClient, type WalletClient, type Hex } from "viem";
+import { createPublicClient, createWalletClient, http, nonceManager, type PublicClient, type WalletClient, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { base } from "viem/chains";
 import { chainFor } from "@stocmoon/core";
@@ -18,6 +18,12 @@ export function sourceClient(): PublicClient {
 
 export function walletFor(key: Hex): WalletClient & { account: ReturnType<typeof privateKeyToAccount> } {
   const chain = chainFor(Number(env("CHAIN_ID", "84532")));
-  const account = privateKeyToAccount(key);
+  // LOCAL FORK TESTING ONLY (anvil_impersonateAccount): send as this address without its key
+  const impersonate = process.env.OPERATOR_IMPERSONATE as Hex | undefined;
+  if (impersonate) {
+    return createWalletClient({ account: impersonate, chain, transport: http(env("RPC_URL", chain.rpcUrls.default.http[0])) }) as never;
+  }
+  // shared nonce manager: the bot's jobs send from one wallet, some of them several transactions at once
+  const account = privateKeyToAccount(key, { nonceManager });
   return createWalletClient({ account, chain, transport: http(env("RPC_URL", chain.rpcUrls.default.http[0])) }) as never;
 }

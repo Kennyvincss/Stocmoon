@@ -1,5 +1,5 @@
 import type { Address } from "viem";
-import { fetchAllTokenizedStocks, findSettlementProof, feedToNumber, oracleAdapterAbi, type TokenizedStock } from "@stocmoon/core";
+import { fetchAllTokenizedStocks, findSettlementProof, feedToNumber, intradayAssetId, oracleAdapterAbi, type TokenizedStock } from "@stocmoon/core";
 import { publicEnv } from "../public-env";
 import { categoryFor } from "../categories";
 import { cached } from "./cache";
@@ -166,8 +166,13 @@ async function change24h(stocks: TokenizedStock[], registry: Map<string, Onchain
 function enrich(s: TokenizedStock, registry: Map<string, OnchainAsset>, changes: Map<string, number>): StockView {
   const key = s.address.toLowerCase();
   const onchain = registry.get(key) ?? { registered: false, enabled: false, paused: false, tradable: false };
+  // the stock's 24/7 feed (short markets): live even when the exchange-hours Chainlink feed is frozen
+  const allDay = registry.get(intradayAssetId(s.address).toLowerCase());
+  const allDayLive = Boolean(allDay?.enabled && !allDay.paused && allDay.tradable);
   const reasons = [...s.apiStatus.reasons];
-  if (!onchain.registered) reasons.push("No StocMoon market feed registered for this token yet");
+  if (allDayLive) {
+    /* tradable around the clock through its 24/7 feed */
+  } else if (!onchain.registered) reasons.push("No StocMoon market feed registered for this token yet");
   else {
     if (!onchain.enabled) reasons.push("Disabled in StocMoon oracle registry");
     if (onchain.paused) reasons.push("Paused in StocMoon oracle registry");
@@ -178,7 +183,7 @@ function enrich(s: TokenizedStock, registry: Map<string, OnchainAsset>, changes:
     category: categoryFor(s.symbol),
     onchain,
     change24h: changes.get(key) ?? null,
-    tradable: s.apiStatus.listable && onchain.tradable,
+    tradable: s.apiStatus.listable && (onchain.tradable || allDayLive),
     reasons,
   };
 }

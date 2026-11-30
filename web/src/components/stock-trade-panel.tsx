@@ -62,13 +62,13 @@ export function StockTradePanel({ stock, markets }: { stock: StockView; markets:
           )}
         </div>
 
-        {!stock.tradable ? (
+        {market ? (
+          <MarketTrade market={market} currentPrice={market.currentPriceA ?? stock.onchain.feedPrice ?? null} />
+        ) : !stock.tradable ? (
           <Notice>
             <div className="font-medium">Not tradable right now</div>
             <ul className="mt-1 list-disc pl-4 text-xs">{stock.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
           </Notice>
-        ) : market ? (
-          <MarketTrade market={market} currentPrice={market.currentPriceA ?? stock.onchain.feedPrice ?? null} />
         ) : selected ? (
           <NoMarket stock={stock} duration={selected} openCreation={cfg.data?.openCreation ?? false} minLiquidity={cfg.data?.minInitialLiquidity ?? "0"} />
         ) : (
@@ -97,8 +97,10 @@ function NoMarket({ stock, duration, openCreation, minLiquidity }: { stock: Stoc
   if (!openCreation) {
     return (
       <Notice tone="neutral">
-        No {label} {stock.symbol} market is open right now. New markets are opened automatically while the reference feed is
-        live{!isFeedSessionOpen(now) && next ? ` — next feed session starts ${fmtDateTime(Math.floor(next / 1000))}` : ""}.
+        {process.env.NEXT_PUBLIC_INTRADAY_SOURCE !== "alpaca"
+          ? <>The next {label} {stock.symbol} market opens automatically within about a minute — markets run 24/7.</>
+          : <>No {label} {stock.symbol} market is open right now. New markets are opened automatically while the reference feed is
+            live{!isFeedSessionOpen(now) && next ? ` — next feed session starts ${fmtDateTime(Math.floor(next / 1000))}` : ""}.</>}
       </Notice>
     );
   }

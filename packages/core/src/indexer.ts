@@ -12,17 +12,34 @@ import { getContractLogsRange } from "./logs";
 export type Sql = ReturnType<typeof postgres>;
 
 /** Applies any migrations not yet recorded in schema_migrations. */
+/**
+ * Serverless hosts freeze a function after its response, which can leave a transaction open while holding locks.
+ * Every transaction therefore serialises on an advisory lock and lets the server end it if it goes idle.
+ */
+async function guarded(tx: Sql, lockKey: number) {
+  await tx`set local lock_timeout = '20s'`;
+  await tx`set local idle_in_transaction_session_timeout = '30s'`;
+  await tx`select pg_advisory_xact_lock(${lockKey})`;
+}
+
 export async function ensureSchema(sql: Sql): Promise<string[]> {
-  await sql`create table if not exists schema_migrations (version text primary key, applied_at timestamptz not null default now())`;
+  await sql.begin(async (tx) => {
+    await guarded(tx as unknown as Sql, 7_401_001);
+    await tx`create table if not exists schema_migrations (version text primary key, applied_at timestamptz not null default now())`;
+  });
   const applied = new Set((await sql<{ version: string }[]>`select version from schema_migrations`).map((r) => r.version));
   const done: string[] = [];
   for (const m of MIGRATIONS) {
     if (applied.has(m.version)) continue;
-    await sql.begin(async (tx) => {
+    const ran = await sql.begin(async (tx) => {
+      await guarded(tx as unknown as Sql, 7_401_001);
+      const [again] = await tx`select 1 from schema_migrations where version = ${m.version}`;
+      if (again) return false; // another instance applied it while we waited
       await tx.unsafe(m.sql);
       await tx`insert into schema_migrations (version) values (${m.version}) on conflict do nothing`;
+      return true;
     });
-    done.push(m.version);
+    if (ran) done.push(m.version);
   }
   return done;
 }
@@ -182,6 +199,7 @@ export async function syncIndex(sql: Sql, client: PublicClient, o: SyncOptions):
     else if (!blockTimes.has(ev.blockNumber)) blockTimes.set(ev.blockNumber, new Date(Number((await client.getBlock({ blockNumber: ev.blockNumber })).timestamp) * 1000));
   }
   await sql.begin(async (tx) => {
+    await guarded(tx as unknown as Sql, 7_401_002);
     for (const ev of decoded) await applyEvent(tx as unknown as Sql, o.chainId, ev as Decoded, blockTimes.get(ev.blockNumber) ?? null);
     await tx`insert into indexer_state (chain_id, contract, last_block) values (${o.chainId}, ${key}, ${end.toString()})
       on conflict (chain_id, contract) do update set last_block = greatest(indexer_state.last_block, excluded.last_block), updated_at = now()`;

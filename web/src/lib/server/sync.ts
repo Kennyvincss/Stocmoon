@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { ensureSchema, syncIndex } from "@stocmoon/core";
 import { publicEnv } from "../public-env";
 import { chainClient } from "./chain";
@@ -43,5 +44,17 @@ export async function ensureIndexed(): Promise<void> {
   } catch (e) {
     // indexing problems must never break the page; it retries on the next request
     console.error("[sync] indexing failed:", (e as Error).message.slice(0, 200));
+  }
+}
+
+/**
+ * Runs work after the response without letting the host freeze it half-way (Vercel pauses functions once the
+ * response is sent; `after` keeps them alive until the work finishes). Falls back to fire-and-forget outside a request.
+ */
+export function background(fn: () => Promise<unknown>): void {
+  try {
+    after(fn);
+  } catch {
+    void fn().catch(() => {});
   }
 }

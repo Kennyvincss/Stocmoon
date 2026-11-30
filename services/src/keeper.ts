@@ -1,11 +1,12 @@
 import { erc20Abi, getAddress, maxUint256, type Address } from "viem";
 import {
-  canScheduleMarket, findSettlementProof, mirrorAggregatorAbi, normalizeMarket, oracleAdapterAbi, stocMoonLensAbi, stocMoonMarketsAbi,
-  type MarketData, type RawMarket,
+  canScheduleMarket, findSettlementProof, mirrorAggregatorAbi, oracleAdapterAbi, stocMoonMarketsAbi, type MarketData,
 } from "@stocmoon/core";
 import { deployment, env, isMain, log, loop, operatorKey, optEnv } from "./lib/env";
 import { appClient, walletFor } from "./lib/clients";
+import { db } from "./lib/db";
 import { recycleLiquidity } from "./lib/ops";
+import { sharedTracker } from "./lib/tracker";
 
 /**
  * Keeper:
@@ -23,8 +24,12 @@ export async function setupKeeper() {
     const [a, b, dur] = s.split(":");
     return { a: getAddress(a!.toLowerCase()) as Address, b: getAddress(b!.toLowerCase()) as Address, duration: Number(dur) };
   });
+  // With 24/7 intraday prices (INTRADAY_SOURCE=hyperliquid, the default) the operator keeps every stock × duration and
+  // the battles open around the clock, so the keeper only settles its existing Chainlink markets unless asked to open more.
+  const CREATE = process.env.KEEPER_CREATE === "true" || process.env.INTRADAY_SOURCE === "alpaca";
   const d = deployment();
   const client = appClient();
+  const tracker = sharedTracker(client, d.lens, d.markets, d.chainId, db());
   const wallet = walletFor(operatorKey("KEEPER_PRIVATE_KEY"));
   const me = wallet.account.address;
   const send = async (functionName: string, args: readonly unknown[]) => {
@@ -45,13 +50,18 @@ export async function setupKeeper() {
   const tick = async () => {
     // chain time is what the contract enforces
     const now = Number((await client.getBlock()).timestamp);
-    const count = Number(await client.readContract({ address: d.markets, abi: stocMoonMarketsAbi, functionName: "marketCount" }));
-    const views = count
-      ? ((await client.readContract({ address: d.lens, abi: stocMoonLensAbi, functionName: "listMarkets", args: [0n, 200n] })) as readonly {
-          id: bigint; market: RawMarket; priceYes: bigint; yesSupply: bigint; noSupply: bigint;
-        }[])
-      : [];
-    const markets: MarketData[] = views.map((v) => normalizeMarket(v.id, v.market, v));
+    const all = await tracker.refresh();
+    // the keeper's markets settle on Chainlink mirrors; markets on intraday feeds belong to the operator
+    const chainlink = new Map<string, boolean>();
+    const isChainlinkFeed = async (feed: string) => {
+      if (!chainlink.has(feed)) {
+        const src = await client.readContract({ address: feed as `0x${string}`, abi: mirrorAggregatorAbi, functionName: "sourceFeed" }).catch(() => null);
+        chainlink.set(feed, !(src && /^0x0{40}$/i.test(src)));
+      }
+      return chainlink.get(feed)!;
+    };
+    const markets: MarketData[] = [];
+    for (const m of all) if (m.kind === "EVENT" || (await isChainlinkFeed(m.feedA))) markets.push(m);
 
     // ---- settlement
     for (const m of markets) {
@@ -81,6 +91,9 @@ export async function setupKeeper() {
 
     // ---- recycle seed liquidity from resolved markets back into the keeper's wallet
     await recycleLiquidity(client, d.markets, me, markets, send);
+    for (const m of markets) if (m.status === "RESOLVED") tracker.forget(m.id);
+    tracker.touch();
+    if (!CREATE) return;
 
     // ---- rolling market creation
     const balance = await client.readContract({ address: d.usdc, abi: erc20Abi, functionName: "balanceOf", args: [me] });

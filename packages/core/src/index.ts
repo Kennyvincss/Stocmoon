@@ -6,5 +6,6 @@ export * from "./config";
 export * from "./intraday";
 export * from "./indexer";
 export * from "./logs";
+export * from "./hyperliquid";
 export * from "./migrations";
 export * from "./abi/index";

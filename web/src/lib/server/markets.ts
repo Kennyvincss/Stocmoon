@@ -46,7 +46,41 @@ export interface ProtocolConfig {
   paused: boolean;
 }
 
-const MAX_SCAN = 500;
+/** newest markets read from the chain on every refresh (older open ones come from the database by id) */
+const MAX_SCAN = 300;
+type LensView = { id: bigint; market: RawMarket; priceYes: bigint; yesSupply: bigint; noSupply: bigint };
+
+/** Markets by id (any age), straight from the chain. */
+async function rawByIds(ids: number[]): Promise<MarketData[]> {
+  const lens = publicEnv.lens;
+  if (!lens || !ids.length) return [];
+  const c = chainClient();
+  const out: MarketData[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const res = await c.multicall({
+      allowFailure: true,
+      contracts: ids.slice(i, i + 100).map((id) => ({ address: lens, abi: stocMoonLensAbi, functionName: "getMarketView", args: [BigInt(id)] }) as const),
+    });
+    for (const r of res) if (r.status === "success") {
+      const v = r.result as unknown as LensView;
+      if (v.market.closeTime > 0n) out.push(normalizeMarket(v.id, v.market, v));
+    }
+  }
+  return out;
+}
+
+/**
+ * Ids of markets that matter beyond the newest page: every unsettled market (a 30D market is thousands of markets
+ * old by the time it closes) and those settled in the last 6 hours. Needs the database; capped at 3s.
+ */
+async function relevantIds(): Promise<number[]> {
+  const sql = db();
+  if (!sql) return [];
+  const q = sql<{ market_id: string }[]>`
+    select market_id from markets where chain_id = ${publicEnv.chainId}
+      and (status <> 'RESOLVED' or resolved_at > now() - interval '6 hours')`.then((rows) => rows.map((r) => Number(r.market_id)));
+  return Promise.race([q.catch(() => []), new Promise<number[]>((res) => setTimeout(() => res([]), 3_000))]);
+}
 
 export async function protocolConfig(): Promise<ProtocolConfig> {
   const markets = publicEnv.markets;
@@ -79,28 +113,30 @@ export async function protocolConfig(): Promise<ProtocolConfig> {
   return r.value;
 }
 
-interface LensView {
-  id: bigint;
-  market: RawMarket;
-  priceYes: bigint;
-  yesSupply: bigint;
-  noSupply: bigint;
-}
+
 
 async function rawMarkets(): Promise<MarketData[]> {
   const lens = publicEnv.lens;
   if (!lens) return [];
   const r = await cached("markets:raw", 8_000, async () => {
     const c = chainClient();
-    const out: MarketData[] = [];
-    for (let offset = 0; offset < MAX_SCAN; offset += 100) {
-      const page = (await c.readContract({
-        address: lens, abi: stocMoonLensAbi, functionName: "listMarkets", args: [BigInt(offset), 100n],
-      })) as readonly LensView[];
-      for (const v of page) out.push(normalizeMarket(v.id, v.market, v));
-      if (page.length < 100) break;
-    }
-    return out;
+    const [newest, extra] = await Promise.all([
+      (async () => {
+        const out: MarketData[] = [];
+        for (let offset = 0; offset < MAX_SCAN; offset += 100) {
+          const page = (await c.readContract({
+            address: lens, abi: stocMoonLensAbi, functionName: "listMarkets", args: [BigInt(offset), 100n],
+          })) as readonly LensView[];
+          for (const v of page) out.push(normalizeMarket(v.id, v.market, v));
+          if (page.length < 100) break;
+        }
+        return out;
+      })(),
+      relevantIds(),
+    ]);
+    const have = new Set(newest.map((m) => m.id));
+    const older = await rawByIds(extra.filter((id) => !have.has(id))).catch(() => []);
+    return [...newest, ...older].sort((a, b) => b.id - a.id);
   });
   return r.value;
 }
@@ -129,7 +165,16 @@ async function eventDetails(): Promise<Map<number, { question: string; rulesURI:
 }
 
 export async function listMarkets(filter: { kind?: string; asset?: string; phase?: string } = {}): Promise<MarketView[]> {
-  const [markets, stocks, details] = await Promise.all([rawMarkets(), getStocks(), eventDetails()]);
+  return enrich(await rawMarkets(), filter);
+}
+
+/** Markets by id (any age), with the same details as listMarkets. */
+export async function marketsByIds(ids: number[]): Promise<MarketView[]> {
+  return enrich(await rawByIds([...new Set(ids)]), {});
+}
+
+async function enrich(markets: MarketData[], filter: { kind?: string; asset?: string; phase?: string }): Promise<MarketView[]> {
+  const [stocks, details] = await Promise.all([getStocks(), eventDetails()]);
   const registry: Map<string, OnchainAsset> = await onchainRegistry().catch(() => new Map());
   const meta = new Map<string, AssetMeta>();
   const intradayOf = new Map<string, string>(); // pseudo asset -> token (lowercase)
@@ -178,7 +223,7 @@ export async function listMarkets(filter: { kind?: string; asset?: string; phase
 
 export async function getMarket(id: number): Promise<MarketView | null> {
   const all = await listMarkets();
-  return all.find((m) => m.id === id) ?? null;
+  return all.find((m) => m.id === id) ?? (await marketsByIds([id]))[0] ?? null;
 }
 
 export function invalidateMarkets() {

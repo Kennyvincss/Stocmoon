@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { fmtUsd } from "@/lib/format";
 
 export interface LiveResponse {
-  source: "alpaca" | "pyth" | "reference";
+  source: "hyperliquid" | "alpaca" | "pyth" | "reference";
   session?: "regular" | "24/7";
   liveConfigured?: boolean;
   price: number | null;
@@ -146,7 +146,7 @@ export function LiveChart({
   const change = price !== null && base ? price - base : null;
   const age = d?.time ? Math.floor(now / 1000) - d.time : null;
   const isLive = d?.source !== undefined && d.source !== "reference" && age !== null && age < 120;
-  const provider = d?.source === "alpaca" ? "Alpaca IEX" : "Pyth";
+  const provider = d?.source === "hyperliquid" ? "Hyperliquid" : d?.source === "alpaca" ? "Alpaca IEX" : "Pyth";
 
   return (
     <div className="space-y-4">
@@ -164,7 +164,7 @@ export function LiveChart({
             <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs", isLive ? "bg-up-soft text-up" : "bg-surface-2 text-muted")}>
               <span className={cn("h-1.5 w-1.5 rounded-full", isLive ? "animate-pulse bg-up" : "bg-muted")} />
               {d && d.source !== "reference"
-                ? isLive ? (d.session === "24/7" ? `Live · 24/7 indicative (${provider})` : `Live · ${provider}`) : "Market closed · last trade"
+                ? isLive ? (d.session === "24/7" ? `Live · 24/7 (${provider})` : `Live · ${provider}`) : "Market closed · last trade"
                 : d?.liveConfigured === false ? "Reference price · live feed not configured" : "Reference price"}
             </span>
             {sentiment && (

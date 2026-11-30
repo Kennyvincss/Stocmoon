@@ -20,9 +20,9 @@ Built for the **Base Stocks Maxxing** hackathon, *Programmable Stock Markets* tr
 | Settlement | Permissionless: anyone submits the feed round in effect at close; the contract verifies it. Stale/unavailable price ⇒ INVALID (0.50/share) |
 | Stock Battles | Two stocks, higher **percentage** return wins (exact cross-multiplication onchain) |
 | Earnings markets | YES/NO with fixed public source, resolver + dispute window |
-| Intraday markets | 5m / 15m / 1H UP/DOWN markets for all 13 stocks in extended hours (04:00–20:00 ET), settled on Alpaca IEX prices published onchain by the operator (testnet trust assumption), only while a stock is actually trading |
-| Live chart & P&L | Moon-style candlestick chart (1s–1D) with live Alpaca prices × token multiplier; open P&L card with close-all |
-| Market ticker | Scrolling bar with US session status, live durations and every open market |
+| 24/7 markets | A market on **every stock × every duration** (5m, 15m, 30m, 1H, 4H, 24H, 7D, 30D) plus NVDA vs TSLA battles, open **around the clock — nights, weekends, holidays**. Settled on Hyperliquid's stock perpetual mark price × token multiplier (perps trade 24/7), published onchain by the operator (testnet trust assumption) |
+| Live chart & P&L | Moon-style candlestick chart (1s–1D) on the same 24/7 price the markets settle on; open P&L card with close-all |
+| Market ticker | Scrolling bar: 24/7 status, US exchange session, live durations and every open market |
 | Portfolio & leaderboard | Positions read from chain; realised P&L, accuracy and rankings from indexed events only (indexed on demand — no separate indexer needed) |
 | Compliance | Geo-blocking (US + sanctioned by default), signed eligibility attestation, optional onchain allowlist |
 
@@ -137,8 +137,8 @@ Private keys live only in server/service environments — never in `NEXT_PUBLIC_
 
 ## Hosting the bots
 
-`pnpm bot` runs everything that has to happen on a schedule — the Chainlink price mirror, the 24H/7D keeper, the
-intraday operator and (with `DATABASE_URL`) the database indexer — in one process with one wallet. It needs an
+`pnpm bot` runs everything that has to happen on a schedule — the Chainlink price mirror, the keeper, the 24/7 market
+operator and (with `DATABASE_URL`) the database indexer — in one process with one wallet. It needs an
 always-on machine:
 
 - **Railway** (recommended): `railway.json` + `services/Dockerfile` — step by step in [`docs/RAILWAY.md`](docs/RAILWAY.md)

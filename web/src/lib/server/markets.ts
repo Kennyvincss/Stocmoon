@@ -113,8 +113,12 @@ async function eventDetails(): Promise<Map<number, { question: string; rulesURI:
   const r = await cached("markets:eventDetails", 60_000, async () => {
     const sql = db();
     if (sql) {
-      const rows = await sql<{ market_id: string; question: string; rules_uri: string }[]>`
-        select market_id, question, rules_uri from earnings_events where chain_id = ${publicEnv.chainId}`;
+      // never let the database hold up the market list: fall back to chain events after 3s
+      const rows = await Promise.race([
+        sql<{ market_id: string; question: string; rules_uri: string }[]>`
+          select market_id, question, rules_uri from earnings_events where chain_id = ${publicEnv.chainId}`.catch(() => []),
+        new Promise<never[]>((res) => setTimeout(() => res([]), 3_000)),
+      ]);
       if (rows.length) return rows.map((x) => [Number(x.market_id), { question: x.question, rulesURI: x.rules_uri }] as const);
     }
     const logs = await marketEvents(EVENT_DETAILS);

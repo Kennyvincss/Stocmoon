@@ -1,6 +1,10 @@
-# Plan: parimutuel UP/DOWN rounds (no creator liquidity)
+# Parimutuel UP/DOWN rounds (no creator liquidity)
 
-Status: **plan, not built.** The live testnet app keeps using the AMM until this ships.
+Status: **built** — `contracts/src/StocMoonRounds.sol` (17 Foundry tests incl. fuzz), bot settlement, indexer, web UI.
+Tested end to end on a Base Sepolia fork (bets, lock/close proofs, settlement by the bot, claims, refunds, leaderboard).
+Goes live once `script/DeployRounds.s.sol` is run by the admin and the address is added to `packages/core/src/rounds.ts`.
+Defaults: fee 3% of the losing pool, betting closes 10s before lock, minimum bet 1 USDC, no maximum, all 13 stocks ×
+5m/15m/30m/1H/4H/24H/7D/30D, 24/7 on the Hyperliquid-based feeds.
 
 ## Why
 

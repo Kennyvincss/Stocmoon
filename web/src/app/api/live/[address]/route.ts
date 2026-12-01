@@ -6,7 +6,7 @@ import { bad, json, rateLimit } from "@/lib/server/http";
 export const dynamic = "force-dynamic";
 
 /**
- * Live price for the chart and P&L (display only — markets settle on the Chainlink reference price).
+ * Live price for the chart and P&L. Hyperliquid (24/7) is also the settlement source of rounds and short markets.
  * Token price = underlying live share price (Alpaca IEX or Pyth) × the token's current multiplier (Tokenized Stocks API).
  * Falls back to the Chainlink reference price when no live source is configured or the source fails.
  */

@@ -62,7 +62,7 @@ export default function StockPage({ params }: { params: Promise<{ address: strin
             </div>
           </div>
 
-          <Card><CardContent><LiveChart address={stock.address} entry={entry} sentiment={sentiment} /></CardContent></Card>
+          <Card><CardContent><LiveChart address={stock.address} entry={publicEnv.rounds ? null : entry} sentiment={publicEnv.rounds ? null : sentiment} /></CardContent></Card>
         </div>
 
         {/* on mobile the trade panel follows the chart; on desktop it is a sticky right column */}

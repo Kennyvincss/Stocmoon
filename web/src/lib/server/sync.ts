@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { ensureSchema, syncIndex } from "@stocmoon/core";
+import { ensureSchema, syncIndex, syncRounds } from "@stocmoon/core";
 import { publicEnv } from "../public-env";
 import { chainClient } from "./chain";
 import { db } from "./db";
@@ -35,6 +35,11 @@ export async function ensureIndexed(): Promise<void> {
         await syncIndex(db()!, chainClient(), {
           chainId: publicEnv.chainId, markets: publicEnv.markets!, deployBlock: serverEnv.deployBlock, maxBlocks: 0n,
         });
+        if (publicEnv.rounds) {
+          await syncRounds(db()!, chainClient(), {
+            chainId: publicEnv.chainId, rounds: publicEnv.rounds, deployBlock: BigInt(publicEnv.roundsDeployBlock || serverEnv.deployBlock), maxBlocks: 0n,
+          });
+        }
         lastSync = Date.now();
       } finally {
         inflight = null;

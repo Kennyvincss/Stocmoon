@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const out = join(root, "packages/core/src/abi");
 mkdirSync(out, { recursive: true });
-const contracts = ["StocMoonMarkets", "StocMoonLens", "OracleAdapter", "MirrorAggregator"];
+const contracts = ["StocMoonMarkets", "StocMoonLens", "OracleAdapter", "MirrorAggregator", "StocMoonRounds"];
 const index = [];
 for (const name of contracts) {
   const artifact = JSON.parse(readFileSync(join(root, `contracts/out/${name}.sol/${name}.json`), "utf8"));

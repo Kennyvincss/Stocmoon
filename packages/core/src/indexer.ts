@@ -1,6 +1,8 @@
 import type postgres from "postgres";
 import { parseEventLogs, type Address, type Log, type PublicClient } from "viem";
 import { stocMoonMarketsAbi } from "./abi/StocMoonMarkets";
+import { stocMoonRoundsAbi } from "./abi/StocMoonRounds";
+import { ROUND_OUTCOMES } from "./rounds";
 import { KIND, OUTCOME } from "./markets";
 import { MIGRATIONS } from "./migrations";
 import { getContractLogsRange } from "./logs";
@@ -225,5 +227,74 @@ export async function syncIndex(sql: Sql, client: PublicClient, o: SyncOptions):
   });
   if (decoded.length) await refreshPositions(sql, o.chainId, end, end - start + 1n);
   if (blockTimes.size > 10_000) blockTimes.clear();
+  return { from: start, to: end, events: decoded.length, caughtUp: end >= head };
+}
+
+// ---------------------------------------------------------------- parimutuel rounds (StocMoonRounds)
+
+export interface RoundsSyncOptions {
+  chainId: number;
+  rounds: Address;
+  deployBlock: bigint;
+  maxBlocks?: bigint;
+  confirmations?: bigint;
+  rescan?: bigint;
+  logsApi?: string;
+  maxRpcBlocks?: bigint;
+}
+
+/** Indexes StocMoonRounds events (rounds, bets, settlements, claims) since the last indexed block. */
+export async function syncRounds(sql: Sql, client: PublicClient, o: RoundsSyncOptions): Promise<{ from: bigint; to: bigint; events: number; caughtUp: boolean }> {
+  const key = o.rounds.toLowerCase();
+  const [state] = await sql<{ last_block: string }[]>`select last_block from indexer_state where chain_id = ${o.chainId} and contract = ${key}`;
+  const rescan = o.rescan ?? 300n;
+  const start = state ? (BigInt(state.last_block) + 1n - rescan > o.deployBlock ? BigInt(state.last_block) + 1n - rescan : o.deployBlock) : o.deployBlock;
+  const head = (await client.getBlockNumber()) - (o.confirmations ?? 3n);
+  const limit = o.maxBlocks && o.maxBlocks > 0n ? start + o.maxBlocks - 1n : head;
+  let end = limit < head ? limit : head;
+  if (end < start) return { from: start, to: end, events: 0, caughtUp: true };
+  const got = await getContractLogsRange({
+    client, chainId: o.chainId, address: o.rounds, fromBlock: start, toBlock: end, logsApi: o.logsApi, maxRpcBlocks: o.maxRpcBlocks ?? 20_000n,
+  });
+  end = got.toBlock;
+  const decoded = parseEventLogs({ abi: stocMoonRoundsAbi, logs: got.logs as Log[], strict: false });
+  const ts = new Map(got.logs.map((l) => [`${l.transactionHash}:${l.logIndex}`, l.timestamp]));
+  const timeOf = async (ev: { transactionHash: string; logIndex: number; blockNumber: bigint }) => {
+    const t = ts.get(`${ev.transactionHash}:${ev.logIndex}`);
+    if (t) return new Date(t * 1000);
+    if (!blockTimes.has(ev.blockNumber)) blockTimes.set(ev.blockNumber, new Date(Number((await client.getBlock({ blockNumber: ev.blockNumber })).timestamp) * 1000));
+    return blockTimes.get(ev.blockNumber)!;
+  };
+  const times = await Promise.all(decoded.map((ev) => timeOf(ev as never)));
+  await sql.begin(async (tx) => {
+    await guarded(tx as unknown as Sql, 7_401_003);
+    for (let i = 0; i < decoded.length; i++) {
+      const ev = decoded[i]!;
+      const a = (ev.args ?? {}) as Record<string, unknown>;
+      const id = String(a.id);
+      const base = { tx: ev.transactionHash, li: ev.logIndex, block: ev.blockNumber.toString(), time: times[i] ?? null };
+      if (ev.eventName === "RoundStarted") {
+        await tx`insert into rounds (chain_id, round_id, asset, duration, lock_time, feed)
+          values (${o.chainId}, ${id}, ${(a.asset as string).toLowerCase()}, ${Number(a.duration)}, to_timestamp(${Number(a.lockTime)}), ${(a.feed as string).toLowerCase()})
+          on conflict do nothing`;
+      } else if (ev.eventName === "BetPlaced") {
+        await tx`insert into round_bets (chain_id, round_id, account, is_up, amount, block_number, block_time, tx_hash, log_index)
+          values (${o.chainId}, ${id}, ${(a.user as string).toLowerCase()}, ${Boolean(a.isUp)}, ${String(a.amount)}, ${base.block}, ${base.time}, ${base.tx}, ${base.li})
+          on conflict do nothing`;
+        await tx`update rounds set up_pool = greatest(up_pool, ${String(a.upPool)}::numeric), down_pool = greatest(down_pool, ${String(a.downPool)}::numeric)
+          where chain_id = ${o.chainId} and round_id = ${id}`;
+      } else if (ev.eventName === "RoundSettled") {
+        await tx`update rounds set outcome = ${ROUND_OUTCOMES[Number(a.outcome)] ?? "NONE"}, up_pool = ${String(a.upPool)}, down_pool = ${String(a.downPool)},
+          fee = ${String(a.fee)}, lock_price = ${String(a.lockPrice)}, close_price = ${String(a.closePrice)}, settled_at = ${base.time}
+          where chain_id = ${o.chainId} and round_id = ${id}`;
+      } else if (ev.eventName === "Claimed") {
+        await tx`insert into round_claims (chain_id, round_id, account, amount, block_number, block_time, tx_hash, log_index)
+          values (${o.chainId}, ${id}, ${(a.user as string).toLowerCase()}, ${String(a.amount)}, ${base.block}, ${base.time}, ${base.tx}, ${base.li})
+          on conflict do nothing`;
+      }
+    }
+    await tx`insert into indexer_state (chain_id, contract, last_block) values (${o.chainId}, ${key}, ${end.toString()})
+      on conflict (chain_id, contract) do update set last_block = greatest(indexer_state.last_block, excluded.last_block), updated_at = now()`;
+  });
   return { from: start, to: end, events: decoded.length, caughtUp: end >= head };
 }

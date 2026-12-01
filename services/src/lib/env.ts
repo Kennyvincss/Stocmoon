@@ -2,6 +2,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Address, Hex } from "viem";
+import { ROUNDS_ADDRESSES, ROUNDS_DEPLOY_BLOCKS } from "@stocmoon/core";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -48,6 +49,9 @@ export interface DeploymentFile {
   oracleAdapter: Address;
   usdc: Address;
   deployBlock: number;
+  /** parimutuel rounds contract (optional) */
+  rounds?: Address;
+  roundsDeployBlock?: number;
 }
 
 /** Contract addresses from env, or from contracts/deployments/<chainId>.json. */
@@ -63,6 +67,8 @@ export function deployment(): DeploymentFile {
     oracleAdapter: pick("oracleAdapter", "ORACLE_ADDRESS"),
     usdc: pick("usdc", "USDC_ADDRESS"),
     deployBlock: Number(optEnv("DEPLOY_BLOCK") ?? fromFile.deployBlock ?? 0),
+    rounds: (optEnv("ROUNDS_ADDRESS") ?? fromFile.rounds ?? ROUNDS_ADDRESSES[chainId]) as Address | undefined,
+    roundsDeployBlock: Number(optEnv("ROUNDS_DEPLOY_BLOCK") ?? fromFile.roundsDeployBlock ?? ROUNDS_DEPLOY_BLOCKS[chainId] ?? 0) || undefined,
   };
   for (const k of ["markets", "lens", "oracleAdapter", "usdc"] as const) {
     if (!d[k] || !/^0x[0-9a-fA-F]{40}$/.test(d[k])) throw new Error(`Deployment address ${k} missing (set ${k.toUpperCase()} env or ${file})`);

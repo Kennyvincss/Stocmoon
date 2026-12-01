@@ -22,6 +22,7 @@ import { EmptyState, Stat, StockLogo, TxLink } from "@/components/common";
 import { PhaseBadge } from "@/components/cards";
 import { PositionActions } from "@/components/position-actions";
 import { PnlChart } from "@/components/pnl-chart";
+import { RoundBets } from "@/components/round-bets";
 import { cn } from "@/lib/utils";
 
 const BUCKETS = [
@@ -66,6 +67,8 @@ export default function PortfolioPage() {
         <Stat label="Claimable" value={d ? fmtUsdc(d.totals.claimable) : "…"} />
         <Stat label="Realised P&L" value={d?.realizedPnl != null ? fmtUsdc(d.realizedPnl, { signed: true }) : "—"} sub={d?.realizedPnl == null ? "needs indexer" : "verified from events"} />
       </CardContent></Card>
+
+      <RoundBets address={address} />
 
       {d?.historySource === "indexer" && d.history.length > 1 && (
         <Card><CardHeader><CardTitle>Realised cash flow</CardTitle></CardHeader><CardContent><PnlChart history={d.history} /></CardContent></Card>

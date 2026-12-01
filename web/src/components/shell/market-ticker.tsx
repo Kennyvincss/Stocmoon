@@ -7,6 +7,7 @@ import {
   sessionAt, sideLabels,
 } from "@stocmoon/core";
 import { useMarkets } from "@/lib/api";
+import { publicEnv } from "@/lib/public-env";
 import { useNow } from "@/hooks/useNow";
 import { fmtDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -59,7 +60,7 @@ export function MarketTicker() {
   items.push(
     ALWAYS_OPEN ? (
       <span key="status" className="font-semibold text-up">
-        ● OPEN 24/7 — every stock, 5m to 30D, nights and weekends included · US exchanges {US_SESSION[sessionAt(minute * 60_000)] ?? "closed"}
+        ● OPEN 24/7 — {publicEnv.rounds ? "bet UP or DOWN on any stock in 5m to 30D rounds" : "every stock, 5m to 30D"}, nights and weekends included · US exchanges {US_SESSION[sessionAt(minute * 60_000)] ?? "closed"}
       </span>
     ) : session.open ? (
       <span key="status" className="font-semibold text-up">

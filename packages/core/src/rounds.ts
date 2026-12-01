@@ -1,10 +1,33 @@
 import { encodeAbiParameters, keccak256, type Address } from "viem";
 
 /**
- * Parimutuel UP/DOWN rounds (StocMoonRounds). Each (asset, duration) has a fixed UTC grid: the round locking at L
+ * Parimutuel rounds (StocMoonRounds): UP/DOWN rounds and target ("big move") rounds. Each (asset, duration) has a fixed UTC grid: the round locking at L
  * (a multiple of `duration`) takes bets from L − duration until L − cutoff, then runs to L + duration.
  */
 export const ROUND_DURATIONS = [300, 900, 1800, 3600, 14400, 86400, 604800, 2592000] as const;
+
+/**
+ * Round kinds: 0 = UP/DOWN; otherwise a target in basis points of the start price. In a target round the "UP" pool
+ * is YES ("the price reaches start × (1 + target)") and the "DOWN" pool is NO. Enabled onchain by default: ±0.5%, ±1%, ±2%.
+ */
+export const ROUND_TARGETS = [0, 50, 100, 200, -50, -100, -200] as const;
+
+/** "+1%", "−0.5%"; "" for UP/DOWN rounds. */
+export function targetLabel(targetBps: number): string {
+  if (!targetBps) return "";
+  const pct = Math.abs(targetBps) / 100;
+  return `${targetBps > 0 ? "+" : "−"}${pct}%`;
+}
+
+/** Side names for a round kind: UP/DOWN, or YES/NO for target rounds. */
+export function roundSideLabels(targetBps: number): { up: string; down: string } {
+  return targetBps ? { up: "YES", down: "NO" } : { up: "UP", down: "DOWN" };
+}
+
+/** The price YES needs in a target round (same rounding-free comparison as the contract). */
+export function targetPrice(lockPrice: number, targetBps: number): number {
+  return lockPrice * (1 + targetBps / 10_000);
+}
 
 /** Deployed StocMoonRounds per chain (NEXT_PUBLIC_ROUNDS_ADDRESS / ROUNDS_ADDRESS override it). */
 export const ROUNDS_ADDRESSES: Record<number, Address | undefined> = {
@@ -25,6 +48,7 @@ export interface RawRound {
   lockTime: bigint;
   maxStaleness: number;
   feeBps: number;
+  targetBps: number;
   outcome: number;
   index: number;
   upPool: bigint;
@@ -43,6 +67,7 @@ export interface RoundData {
   closeTime: number;
   maxStaleness: number;
   feeBps: number;
+  targetBps: number;
   outcome: RoundOutcome;
   index: number;
   upPool: string;
@@ -56,15 +81,18 @@ export function normalizeRound(id: bigint, r: RawRound): RoundData {
   const lock = Number(r.lockTime);
   return {
     id: id.toString(), asset: r.asset, feed: r.feed, duration: Number(r.duration), lockTime: lock, closeTime: lock + Number(r.duration),
-    maxStaleness: Number(r.maxStaleness), feeBps: Number(r.feeBps), outcome: ROUND_OUTCOMES[Number(r.outcome)] ?? "NONE",
+    maxStaleness: Number(r.maxStaleness), feeBps: Number(r.feeBps), targetBps: Number(r.targetBps ?? 0), outcome: ROUND_OUTCOMES[Number(r.outcome)] ?? "NONE",
     index: Number(r.index), upPool: r.upPool.toString(), downPool: r.downPool.toString(), fee: r.fee.toString(),
     lockPrice: r.lockPrice.toString(), closePrice: r.closePrice.toString(),
   };
 }
 
-/** Same id the contract computes: keccak256(abi.encode(asset, duration, lockTime)). */
-export function roundIdOf(asset: Address, duration: number, lockTime: number | bigint): bigint {
-  return BigInt(keccak256(encodeAbiParameters([{ type: "address" }, { type: "uint32" }, { type: "uint64" }], [asset.toLowerCase() as Address, duration, BigInt(lockTime)])));
+/** Same id the contract computes: keccak256(abi.encode(asset, duration, lockTime, targetBps)). */
+export function roundIdOf(asset: Address, duration: number, lockTime: number | bigint, targetBps = 0): bigint {
+  return BigInt(keccak256(encodeAbiParameters(
+    [{ type: "address" }, { type: "uint32" }, { type: "uint64" }, { type: "int16" }],
+    [asset.toLowerCase() as Address, duration, BigInt(lockTime), targetBps],
+  )));
 }
 
 /** Lock time of the round taking bets now (0 inside the cutoff just before a lock). */

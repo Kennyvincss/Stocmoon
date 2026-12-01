@@ -25,8 +25,15 @@ interface IEligibility {
 ///         while betting — and its closing price the one in effect at L + duration. Both are proved by feed round
 ///         ids and verified through `OracleAdapter.priceAt`, so nobody can choose the settlement prices.
 ///
-///         A round has no storage until its first bet. Tie, one-sided rounds and rounds whose prices cannot be
-///         proved within the resolution window refund every stake with no fee. Claims are never paused.
+///         Two kinds of round share this machinery:
+///         - UP/DOWN (`targetBps` = 0): UP wins if close > lock, DOWN if close < lock, a tie refunds everyone.
+///         - Target (`targetBps` ≠ 0, e.g. +100 = "+1%"): YES (stored as the UP pool) wins if the close reaches
+///           lock × (1 + targetBps/10000) — at or above it for a positive target, at or below for a negative one —
+///           and NO (the DOWN pool) wins otherwise. Big targets are unlikely, so YES pays a large multiple of the
+///           stake: leverage-style payouts with the loss capped at the stake and nothing borrowed.
+///
+///         A round has no storage until its first bet. One-sided rounds, UP/DOWN ties and rounds whose prices cannot
+///         be proved within the resolution window refund every stake with no fee. Claims are never paused.
 contract StocMoonRounds is AccessControl, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -36,11 +43,12 @@ contract StocMoonRounds is AccessControl, ReentrancyGuard {
 
     uint16 public constant MAX_FEE_BPS = 500; // 5% of the losing pool
     uint16 internal constant BPS = 10_000;
+    int16 public constant MAX_TARGET_BPS = 5_000; // ±50%
 
     enum Outcome {
         NONE, // betting or awaiting settlement
-        UP, // close > lock
-        DOWN, // close < lock
+        UP, // UP/DOWN round: close > lock · target round: target reached (YES)
+        DOWN, // UP/DOWN round: close < lock · target round: target missed (NO)
         REFUND, // tie or one side empty: every stake back, no fee
         INVALID // prices not provable within the resolution window: every stake back, no fee
     }
@@ -52,6 +60,7 @@ contract StocMoonRounds is AccessControl, ReentrancyGuard {
         uint64 lockTime;
         uint32 maxStaleness; // snapshotted
         uint16 feeBps; // snapshotted
+        int16 targetBps; // 0 = UP/DOWN round; otherwise the move YES needs, in basis points of the start price
         Outcome outcome;
         uint32 index; // position in `roundIds`
         uint128 upPool;
@@ -80,12 +89,19 @@ contract StocMoonRounds is AccessControl, ReentrancyGuard {
     uint256 public feesAccrued;
 
     mapping(uint32 duration => bool) public durationEnabled;
+    mapping(int16 targetBps => bool) public targetEnabled;
     mapping(uint256 id => Round) private _rounds;
     mapping(uint256 id => mapping(address user => Bet)) private _bets;
     uint256[] public roundIds;
 
     event RoundStarted(
-        uint256 indexed id, address indexed asset, uint32 indexed duration, uint64 lockTime, address feed, uint32 index
+        uint256 indexed id,
+        address indexed asset,
+        uint32 indexed duration,
+        uint64 lockTime,
+        int16 targetBps,
+        address feed,
+        uint32 index
     );
     event BetPlaced(
         uint256 indexed id, address indexed user, bool indexed isUp, uint256 amount, uint256 upPool, uint256 downPool
@@ -96,10 +112,12 @@ contract StocMoonRounds is AccessControl, ReentrancyGuard {
     event Claimed(uint256 indexed id, address indexed user, uint256 amount);
     event ConfigUpdated(uint16 feeBps, uint32 betCutoff, uint32 resolutionWindow, uint256 minBet, uint256 maxBet);
     event DurationUpdated(uint32 indexed duration, bool enabled);
+    event TargetUpdated(int16 indexed targetBps, bool enabled);
     event PausedSet(bool paused);
     event FeesWithdrawn(address indexed to, uint256 amount);
 
     error DurationNotAllowed(uint32 duration);
+    error TargetNotAllowed(int16 targetBps);
     error NotOnGrid(uint64 lockTime, uint32 duration);
     error BettingClosed(uint64 lockTime);
     error BettingNotOpen(uint64 lockTime);
@@ -129,13 +147,19 @@ contract StocMoonRounds is AccessControl, ReentrancyGuard {
             durationEnabled[d[i]] = true;
             emit DurationUpdated(d[i], true);
         }
+        targetEnabled[0] = true; // UP/DOWN
+        int16[6] memory t = [int16(50), -50, 100, -100, 200, -200]; // ±0.5%, ±1%, ±2%
+        for (uint256 i; i < t.length; ++i) {
+            targetEnabled[t[i]] = true;
+            emit TargetUpdated(t[i], true);
+        }
         emit ConfigUpdated(feeBps, betCutoff, resolutionWindow, minBet, maxBet);
     }
 
     // ---------------------------------------------------------------- views
 
-    function roundIdOf(address asset, uint32 duration, uint64 lockTime) public pure returns (uint256) {
-        return uint256(keccak256(abi.encode(asset, duration, lockTime)));
+    function roundIdOf(address asset, uint32 duration, uint64 lockTime, int16 targetBps) public pure returns (uint256) {
+        return uint256(keccak256(abi.encode(asset, duration, lockTime, targetBps)));
     }
 
     /// @notice Lock time of the round currently taking bets for `duration` (0 inside the cutoff before a lock).
@@ -179,14 +203,16 @@ contract StocMoonRounds is AccessControl, ReentrancyGuard {
 
     // ---------------------------------------------------------------- betting
 
-    /// @notice Bet `amount` USDC on UP (`isUp`) or DOWN for the round of `asset`/`duration` locking at `lockTime`.
-    function bet(address asset, uint32 duration, uint64 lockTime, bool isUp, uint256 amount)
+    /// @notice Bet `amount` USDC for the round of `asset`/`duration`/`targetBps` locking at `lockTime`. `isUp` = UP in an
+    ///         UP/DOWN round (`targetBps` 0), YES ("the target is reached") in a target round.
+    function bet(address asset, uint32 duration, uint64 lockTime, int16 targetBps, bool isUp, uint256 amount)
         external
         nonReentrant
         returns (uint256 id)
     {
         if (paused) revert Paused();
         if (!durationEnabled[duration]) revert DurationNotAllowed(duration);
+        if (!targetEnabled[targetBps]) revert TargetNotAllowed(targetBps);
         if (lockTime % duration != 0) revert NotOnGrid(lockTime, duration);
         if (block.timestamp + betCutoff >= lockTime) revert BettingClosed(lockTime);
         if (block.timestamp < lockTime - duration) revert BettingNotOpen(lockTime);
@@ -197,7 +223,7 @@ contract StocMoonRounds is AccessControl, ReentrancyGuard {
         }
         if (!oracle.isTradable(asset)) revert NotTradable(asset);
 
-        id = roundIdOf(asset, duration, lockTime);
+        id = roundIdOf(asset, duration, lockTime, targetBps);
         Round storage r = _rounds[id];
         if (r.feed == address(0)) {
             OracleAdapter.Asset memory a = oracle.requireActive(asset);
@@ -207,9 +233,10 @@ contract StocMoonRounds is AccessControl, ReentrancyGuard {
             r.lockTime = lockTime;
             r.maxStaleness = a.maxStaleness;
             r.feeBps = feeBps;
+            r.targetBps = targetBps;
             r.index = uint32(roundIds.length);
             roundIds.push(id);
-            emit RoundStarted(id, asset, duration, lockTime, a.feed, r.index);
+            emit RoundStarted(id, asset, duration, lockTime, targetBps, a.feed, r.index);
         }
 
         usdc.safeTransferFrom(msg.sender, address(this), amount);
@@ -242,7 +269,16 @@ contract StocMoonRounds is AccessControl, ReentrancyGuard {
         }
         (int256 lockPrice,) = oracle.priceAt(r.feed, lockRound, lockNext, r.lockTime, r.maxStaleness);
         (int256 closePrice,) = oracle.priceAt(r.feed, closeRound, closeNext, closeTime, r.maxStaleness);
-        Outcome o = closePrice > lockPrice ? Outcome.UP : closePrice < lockPrice ? Outcome.DOWN : Outcome.REFUND;
+        Outcome o;
+        if (r.targetBps == 0) {
+            o = closePrice > lockPrice ? Outcome.UP : closePrice < lockPrice ? Outcome.DOWN : Outcome.REFUND;
+        } else {
+            // exact integer comparison: close × 10000 against lock × (10000 + target)
+            int256 lhs = closePrice * int256(uint256(BPS));
+            int256 rhs = lockPrice * (int256(uint256(BPS)) + r.targetBps);
+            bool hit = r.targetBps > 0 ? lhs >= rhs : lhs <= rhs;
+            o = hit ? Outcome.UP : Outcome.DOWN;
+        }
         if (o == Outcome.UP || o == Outcome.DOWN) {
             uint128 losing = o == Outcome.UP ? r.downPool : r.upPool;
             r.fee = uint128((uint256(losing) * r.feeBps) / BPS);
@@ -308,6 +344,12 @@ contract StocMoonRounds is AccessControl, ReentrancyGuard {
         minBet = minBet_;
         maxBet = maxBet_;
         emit ConfigUpdated(feeBps_, betCutoff_, resolutionWindow_, minBet_, maxBet_);
+    }
+
+    function setTarget(int16 targetBps, bool enabled) external onlyRole(CONFIG_ROLE) {
+        if (targetBps == 0 || targetBps > MAX_TARGET_BPS || targetBps < -MAX_TARGET_BPS) revert InvalidConfig();
+        targetEnabled[targetBps] = enabled;
+        emit TargetUpdated(targetBps, enabled);
     }
 
     function setDuration(uint32 duration, bool enabled) external onlyRole(CONFIG_ROLE) {

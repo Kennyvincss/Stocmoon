@@ -5,7 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useAccount, useReadContracts } from "wagmi";
 import { erc20Abi, type Address } from "viem";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
-import { DURATION_LABELS, feedToNumber, payoutMultiplier, stocMoonRoundsAbi } from "@stocmoon/core";
+import {
+  DURATION_LABELS, feedToNumber, payoutMultiplier, roundSideLabels, stocMoonRoundsAbi, targetLabel, targetPrice,
+} from "@stocmoon/core";
 import type { StockView } from "@/lib/server/stocks";
 import type { RoundSlot, StockRounds } from "@/lib/server/rounds";
 import { publicEnv } from "@/lib/public-env";
@@ -23,8 +25,10 @@ const label = (d: number) => DURATION_LABELS[d] ?? `${Math.round(d / 60)}m`;
 const big = (v: string | undefined | null) => BigInt(v ?? "0");
 const mult = (m: number | null) => (m === null ? "—" : `${m.toFixed(2)}×`);
 
-async function getRounds(token: string, duration: number): Promise<StockRounds> {
-  const r = await fetch(`/api/rounds/${token}?duration=${duration}`);
+const TARGETS = [50, 100, 200, -50, -100, -200];
+
+async function getRounds(token: string, duration: number, target: number): Promise<StockRounds> {
+  const r = await fetch(`/api/rounds/${token}?duration=${duration}&target=${target}`);
   return (await r.json()) as StockRounds;
 }
 
@@ -34,13 +38,44 @@ async function getRounds(token: string, duration: number): Promise<StockRounds> 
  */
 export function RoundsPanel({ stock }: { stock: StockView }) {
   const [duration, setDuration] = useState(300);
-  const q = useQuery({ queryKey: ["rounds", stock.address.toLowerCase(), duration], queryFn: () => getRounds(stock.address, duration), refetchInterval: 3_000 });
+  const [target, setTarget] = useState(0); // 0 = UP/DOWN; otherwise a "big move" target in bps
+  const [lastTarget, setLastTarget] = useState(100);
+  const q = useQuery({
+    queryKey: ["rounds", stock.address.toLowerCase(), duration, target],
+    queryFn: () => getRounds(stock.address, duration, target),
+    refetchInterval: 3_000,
+  });
   const data = q.data;
   const d = data?.durations?.find((x) => x.duration === duration);
 
   return (
     <Card>
       <CardContent className="space-y-4">
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-1 rounded-full bg-surface-2 p-1 text-sm font-medium">
+            {[{ id: 0, name: "UP / DOWN" }, { id: 1, name: "Big move" }].map((k) => {
+              const active = k.id === 0 ? target === 0 : target !== 0;
+              return (
+                <button key={k.id} onClick={() => setTarget(k.id === 0 ? 0 : lastTarget)}
+                  className={cn("rounded-full px-3 py-1.5 transition-colors", active ? "bg-accent text-accent-fg" : "text-muted hover:text-text")}>
+                  {k.name}
+                </button>
+              );
+            })}
+          </div>
+          {target !== 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs text-muted">Target move:</span>
+              {TARGETS.map((t) => (
+                <button key={t} onClick={() => { setTarget(t); setLastTarget(t); }}
+                  className={cn("rounded-full px-2.5 py-1 text-xs font-semibold transition-colors",
+                    target === t ? (t > 0 ? "bg-up-soft text-up ring-1 ring-up" : "bg-down-soft text-down ring-1 ring-down") : "bg-surface-2 text-muted hover:text-text")}>
+                  {targetLabel(t)}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <div>
           <div className="mb-2 flex items-center justify-between text-xs text-muted">
             <span>Round length</span>
@@ -67,9 +102,9 @@ export function RoundsPanel({ stock }: { stock: StockView }) {
           <Notice tone="neutral">{label(duration)} rounds are not enabled.</Notice>
         ) : (
           <>
-            <NextRound stock={stock} data={data} slot={d.next} duration={duration} />
-            <LiveRound data={data} slot={d.live} />
-            <PreviousRound data={data} slot={d.previous} />
+            <NextRound stock={stock} data={data} slot={d.next} duration={duration} target={target} />
+            <LiveRound data={data} slot={d.live} target={target} />
+            <PreviousRound data={data} slot={d.previous} target={target} />
           </>
         )}
       </CardContent>
@@ -93,7 +128,8 @@ function useMyBets(ids: string[]) {
   });
 }
 
-function Pools({ up, down, feeBps, extraSide, extra = 0n }: { up: bigint; down: bigint; feeBps: number; extraSide?: "UP" | "DOWN"; extra?: bigint }) {
+function Pools({ up, down, feeBps, target, extraSide, extra = 0n }: { up: bigint; down: bigint; feeBps: number; target: number; extraSide?: "UP" | "DOWN"; extra?: bigint }) {
+  const names = roundSideLabels(target);
   const total = up + down;
   const upShare = total > 0n ? Number((up * 1000n) / total) / 10 : 50;
   return (
@@ -102,15 +138,17 @@ function Pools({ up, down, feeBps, extraSide, extra = 0n }: { up: bigint; down: 
         <div className="bg-up" style={{ width: `${upShare}%` }} />
         <div className="bg-down" style={{ width: `${100 - upShare}%` }} />
       </div>
-      <div className="flex justify-between text-xs">
-        <span className="text-up">UP {fmtUsdc(up)} · pays {mult(payoutMultiplier("UP", up, down, feeBps, extraSide === "UP" ? extra : 0n))}</span>
-        <span className="text-down">DOWN {fmtUsdc(down)} · pays {mult(payoutMultiplier("DOWN", up, down, feeBps, extraSide === "DOWN" ? extra : 0n))}</span>
+      <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-xs">
+        <span className="text-up">{names.up} {fmtUsdc(up)} · pays {mult(payoutMultiplier("UP", up, down, feeBps, extraSide === "UP" ? extra : 0n))}</span>
+        <span className="text-down">{names.down} {fmtUsdc(down)} · pays {mult(payoutMultiplier("DOWN", up, down, feeBps, extraSide === "DOWN" ? extra : 0n))}</span>
       </div>
     </div>
   );
 }
 
-function NextRound({ stock, data, slot, duration }: { stock: StockView; data: StockRounds; slot: RoundSlot; duration: number }) {
+function NextRound({ stock, data, slot, duration, target }: { stock: StockView; data: StockRounds; slot: RoundSlot; duration: number; target: number }) {
+  const names = roundSideLabels(target);
+  const sym = stock.symbol.replace(/c$/, "");
   const { address, isConnected } = useAccount();
   const access = useTradingAccess();
   const cfg = data.config!;
@@ -149,17 +187,23 @@ function NextRound({ stock, data, slot, duration }: { stock: StockView; data: St
   return (
     <div className="space-y-3 rounded-2xl border border-border p-4">
       <div className="flex items-center justify-between">
-        <div className="font-semibold">Next round · {label(duration)}</div>
+        <div className="font-semibold">Next round · {label(duration)}{target ? ` · ${targetLabel(target)}` : ""}</div>
         <div className="text-xs text-muted">{open ? <>Betting closes in <Countdown to={closesAt} /></> : "Locking…"}</div>
       </div>
-      <Pools up={up} down={down} feeBps={cfg.feeBps} extraSide={side} extra={units ?? 0n} />
+      {target !== 0 && (
+        <div className="rounded-xl bg-surface-2 px-3 py-2 text-sm">
+          Will {sym} move <b className={target > 0 ? "text-up" : "text-down"}>{targetLabel(target)}</b> or more from its start price
+          within {label(duration)}? <span className="text-muted">YES pays big when the move is unlikely; your loss is capped at your stake.</span>
+        </div>
+      )}
+      <Pools up={up} down={down} feeBps={cfg.feeBps} target={target} extraSide={side} extra={units ?? 0n} />
       <div className="grid grid-cols-2 gap-2">
         {(["UP", "DOWN"] as const).map((s) => (
           <button key={s} onClick={() => setSide(s)}
             className={cn("flex items-center justify-center gap-1 rounded-2xl border px-4 py-3 text-lg font-semibold transition-colors",
               side === s ? (s === "UP" ? "border-up bg-up-soft text-up" : "border-down bg-down-soft text-down") : "border-border hover:bg-surface-2",
               s === "UP" ? "text-up" : "text-down")}>
-            {s === "UP" ? <ArrowUpRight className="h-5 w-5" /> : <ArrowDownRight className="h-5 w-5" />}{s}
+            {target === 0 && (s === "UP" ? <ArrowUpRight className="h-5 w-5" /> : <ArrowDownRight className="h-5 w-5" />)}{s === "UP" ? names.up : names.down}
           </button>
         ))}
       </div>
@@ -170,7 +214,7 @@ function NextRound({ stock, data, slot, duration }: { stock: StockView; data: St
       </label>
       <div className="text-xs text-muted">
         {est !== null && units
-          ? <>If {side} wins and the pools stay like this: <b className="text-text">{fmtUsdc((units * BigInt(Math.round(est * 1e6))) / 1_000_000n)}</b> ({mult(est)}). Pools keep changing until the round locks.</>
+          ? <>If {side === "UP" ? names.up : names.down} wins and the pools stay like this: <b className="text-text">{fmtUsdc((units * BigInt(Math.round(est * 1e6))) / 1_000_000n)}</b> ({mult(est)}). Pools keep changing until the round locks.</>
           : <>Nobody is on the other side yet — if that stays so, the round refunds everyone.</>}
         {" "}Fee: {cfg.feeBps / 100}% of the losing pool only.
       </div>
@@ -183,31 +227,37 @@ function NextRound({ stock, data, slot, duration }: { stock: StockView; data: St
         <Button className="w-full" disabled={Boolean(reason) || tx.busy} onClick={async () => {
           await tx.send({
             address: cfg.address, abi: stocMoonRoundsAbi, functionName: "bet",
-            args: [data.asset as Address, duration, BigInt(slot.lockTime), side === "UP", units!],
+            args: [data.asset as Address, duration, BigInt(slot.lockTime), target, side === "UP", units!],
           });
           await acct.refetch();
-        }}>{reason ?? `Bet ${fmtUsdc(units!)} on ${side}`}</Button>
+        }}>{reason ?? `Bet ${fmtUsdc(units!)} on ${side === "UP" ? names.up : names.down}`}</Button>
       )}
       {(mine && (mine.up > 0n || mine.down > 0n)) && (
-        <div className="text-xs">Your bet: {mine.up > 0n && <span className="text-up">UP {fmtUsdc(mine.up)} </span>}{mine.down > 0n && <span className="text-down">DOWN {fmtUsdc(mine.down)}</span>}</div>
+        <div className="text-xs">Your bet: {mine.up > 0n && <span className="text-up">{names.up} {fmtUsdc(mine.up)} </span>}{mine.down > 0n && <span className="text-down">{names.down} {fmtUsdc(mine.down)}</span>}</div>
       )}
       <TxStatusLine tx={approveTx} />
       <TxStatusLine tx={tx} labels={{ success: "Bet placed onchain." }} />
       <p className="text-[11px] text-muted">
-        Start price = {stock.symbol.replace(/c$/, "")}&apos;s 24/7 price at lock, end price = the price {label(duration)} later; both are proved onchain.
-        Tie or one-sided round = full refund.
+        Start price = {sym}&apos;s 24/7 price at lock, end price = the price {label(duration)} later; both are proved onchain.
+        {target === 0 ? " Tie or one-sided round = full refund." : ` YES wins if the end price is at or ${target > 0 ? "above" : "below"} start × ${(1 + target / 10_000).toFixed(target % 100 ? 3 : 2)}. One-sided round = full refund.`}
       </p>
     </div>
   );
 }
 
-function LiveRound({ data, slot }: { data: StockRounds; slot: RoundSlot }) {
+function LiveRound({ data, slot, target }: { data: StockRounds; slot: RoundSlot; target: number }) {
+  const names = roundSideLabels(target);
   const [mine] = useMyBets([slot.id]);
   const dec = data.decimals ?? 8;
   const start = data.liveLockPrice ? feedToNumber(data.liveLockPrice, dec) : null;
   const nowPx = data.price ? feedToNumber(data.price.answer, dec) : null;
   const up = big(slot.round?.upPool), down = big(slot.round?.downPool);
-  const leading = start !== null && nowPx !== null ? (nowPx > start ? "UP" : nowPx < start ? "DOWN" : "TIE") : null;
+  const goal = start !== null && target ? targetPrice(start, target) : null;
+  const leading = start !== null && nowPx !== null
+    ? target === 0
+      ? (nowPx > start ? "UP" : nowPx < start ? "DOWN" : "TIE")
+      : ((target > 0 ? nowPx >= goal! : nowPx <= goal!) ? "YES" : "NO")
+    : null;
   return (
     <div className="space-y-2 rounded-2xl border border-border p-4">
       <div className="flex items-center justify-between">
@@ -217,14 +267,14 @@ function LiveRound({ data, slot }: { data: StockRounds; slot: RoundSlot }) {
       {!slot.round ? <div className="text-sm text-muted">No bets in this round.</div> : (
         <>
           <div className="grid grid-cols-2 gap-2 text-sm">
-            <div><div className="text-xs text-muted">Start price</div>{start !== null ? fmtUsd(start) : "—"}</div>
+            <div><div className="text-xs text-muted">Start price{goal !== null ? " → target" : ""}</div>{start !== null ? fmtUsd(start) : "—"}{goal !== null ? ` → ${fmtUsd(goal)}` : ""}</div>
             <div><div className="text-xs text-muted">Now</div>
-              <span className={cn(leading === "UP" ? "text-up" : leading === "DOWN" ? "text-down" : "")}>{nowPx !== null ? fmtUsd(nowPx) : "—"} {leading && leading !== "TIE" ? `· ${leading} leading` : ""}</span>
+              <span className={cn(leading === "UP" || leading === "YES" ? "text-up" : leading === "DOWN" || leading === "NO" ? "text-down" : "")}>{nowPx !== null ? fmtUsd(nowPx) : "—"} {leading && leading !== "TIE" ? `· ${leading} leading` : ""}</span>
             </div>
           </div>
-          <Pools up={up} down={down} feeBps={slot.round.feeBps} />
+          <Pools up={up} down={down} feeBps={slot.round.feeBps} target={target} />
           {mine && (mine.up > 0n || mine.down > 0n) && (
-            <div className="text-xs">Your bet: {mine.up > 0n && <span className="text-up">UP {fmtUsdc(mine.up)} </span>}{mine.down > 0n && <span className="text-down">DOWN {fmtUsdc(mine.down)}</span>}</div>
+            <div className="text-xs">Your bet: {mine.up > 0n && <span className="text-up">{names.up} {fmtUsdc(mine.up)} </span>}{mine.down > 0n && <span className="text-down">{names.down} {fmtUsdc(mine.down)}</span>}</div>
           )}
         </>
       )}
@@ -232,13 +282,15 @@ function LiveRound({ data, slot }: { data: StockRounds; slot: RoundSlot }) {
   );
 }
 
-function PreviousRound({ data, slot }: { data: StockRounds; slot: RoundSlot }) {
+function PreviousRound({ data, slot, target }: { data: StockRounds; slot: RoundSlot; target: number }) {
+  const names = roundSideLabels(target);
   const [mine] = useMyBets([slot.id]);
   const tx = useTx();
   const r = slot.round;
   const dec = data.decimals ?? 8;
   if (!r) return null;
-  const outcome = r.outcome === "NONE" ? "Settling…" : r.outcome === "REFUND" ? "Refunded (tie or one-sided)" : r.outcome === "INVALID" ? "Void — refunded" : `${r.outcome} won`;
+  const outcome = r.outcome === "NONE" ? "Settling…" : r.outcome === "REFUND" ? "Refunded (tie or one-sided)" : r.outcome === "INVALID" ? "Void — refunded"
+    : `${r.outcome === "UP" ? names.up : names.down} won${target ? (r.outcome === "UP" ? " · target reached" : " · target missed") : ""}`;
   return (
     <div className="space-y-2 rounded-2xl border border-border p-4 text-sm">
       <div className="flex items-center justify-between">

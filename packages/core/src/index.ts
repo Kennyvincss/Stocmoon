@@ -7,5 +7,6 @@ export * from "./intraday";
 export * from "./indexer";
 export * from "./logs";
 export * from "./hyperliquid";
+export * from "./rounds";
 export * from "./migrations";
 export * from "./abi/index";

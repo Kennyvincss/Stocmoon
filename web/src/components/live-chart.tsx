@@ -191,7 +191,7 @@ export function LiveChart({
       </div>
       <p className="text-[11px] leading-relaxed text-muted">
         {d && d.source !== "reference"
-          ? `Live price: ${provider} share price × the token's multiplier. Display only — markets settle on the Chainlink reference price recorded onchain.`
+          ? `Live price: ${provider} share price × the token's multiplier.${d?.source === "hyperliquid" ? " Rounds and short markets settle on this 24/7 price, published onchain about every 30s." : " Display only — markets settle on the price recorded onchain."}`
           : "Showing the Chainlink reference price, which updates on 0.5% moves or every 24h. Second-by-second movement appears once a live feed is configured."}
       </p>
     </div>

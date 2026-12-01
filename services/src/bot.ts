@@ -1,4 +1,4 @@
-import { ensureSchema, syncIndex } from "@stocmoon/core";
+import { ensureSchema, syncIndex, syncRounds } from "@stocmoon/core";
 import { deployment, env, log, optEnv, sleep } from "./lib/env";
 import { appClient } from "./lib/clients";
 import { db } from "./lib/db";
@@ -26,6 +26,7 @@ async function indexLoop(isStopped: () => boolean) {
   const client = appClient();
   await ensureSchema(sql);
   log("indexer", "running");
+  let lastRoundsLog = 0n;
   while (!isStopped()) {
     let caughtUp = true;
     try {
@@ -35,6 +36,16 @@ async function indexLoop(isStopped: () => boolean) {
       });
       caughtUp = r.caughtUp;
       if (r.events || !r.caughtUp) log("indexer", r.caughtUp ? "indexed" : "catching up", { to: r.to, events: r.events });
+      if (d.rounds) {
+        const rr = await syncRounds(sql, client, {
+          chainId: d.chainId, rounds: d.rounds, deployBlock: BigInt(d.roundsDeployBlock ?? d.deployBlock),
+          confirmations: BigInt(env("INDEXER_CONFIRMATIONS", "3")), logsApi: process.env.LOGS_API_URL, maxRpcBlocks: 4_000n,
+        });
+        caughtUp &&= rr.caughtUp;
+        // each pass re-reads recent blocks (explorer lag), so only log real progress
+        if (rr.events && rr.to > lastRoundsLog) log("indexer", "rounds indexed", { to: rr.to, events: rr.events });
+        if (rr.to > lastRoundsLog) lastRoundsLog = rr.to;
+      }
     } catch (e) {
       log("indexer", "sync failed", { error: (e as Error).message.slice(0, 200) });
     }

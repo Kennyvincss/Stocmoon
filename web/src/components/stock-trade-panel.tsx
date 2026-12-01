@@ -18,6 +18,7 @@ import { Notice, TxStatusLine } from "@/components/common";
 import { MarketTrade } from "@/components/market-trade";
 import { useTradingAccess, EligibilityGate } from "@/components/eligibility";
 import { useNow } from "@/hooks/useNow";
+import { RoundsPanel } from "@/components/rounds-panel";
 
 export function StockTradePanel({ stock, markets }: { stock: StockView; markets: MarketView[] }) {
   const cfg = useConfig();
@@ -38,6 +39,9 @@ export function StockTradePanel({ stock, markets }: { stock: StockView; markets:
       </CardContent></Card>
     );
   }
+
+  // parimutuel rounds replace AMM markets once the rounds contract is deployed (older AMM markets stay on their own pages)
+  if (publicEnv.rounds) return <RoundsPanel stock={stock} />;
 
   return (
     <Card>

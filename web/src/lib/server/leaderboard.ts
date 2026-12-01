@@ -36,7 +36,7 @@ export async function leaderboard(period: Period, sort: SortKey): Promise<{ rows
     volume: string; pnl: string;
   }[]>`
     with per as (
-      select t.account, t.market_id, m.outcome,
+      select t.account, t.market_id::text as market_key, m.outcome,
         coalesce(sum(t.collateral_in) filter (where t.action in ('buy','split')), 0) as cost,
         coalesce(sum(t.collateral_out) filter (where t.action in ('sell','merge','redeem')), 0) as proceeds,
         coalesce(sum(t.collateral_in) filter (where t.action = 'buy'), 0) as volume,
@@ -49,6 +49,23 @@ export async function leaderboard(period: Period, sort: SortKey): Promise<{ rows
         and t.action in ('buy','sell','split','merge','redeem')
         and (${interval}::interval is null or m.resolved_at >= now() - ${interval}::interval)
       group by t.account, t.market_id, m.outcome
+      union all
+      -- parimutuel rounds: stake in, payout out (mirrors the contract); UP/DOWN map to YES/NO, refunds don't score
+      select x.account, 'round:' || x.round_id, case x.outcome when 'UP' then 'YES' when 'DOWN' then 'NO' else 'PUSH' end,
+        x.up + x.down,
+        case x.outcome
+          when 'UP' then case when x.up > 0 then x.up + trunc(x.up * (x.down_pool - x.fee) / x.up_pool) else 0 end
+          when 'DOWN' then case when x.down > 0 then x.down + trunc(x.down * (x.up_pool - x.fee) / x.down_pool) else 0 end
+          else x.up + x.down end,
+        x.up + x.down, x.up, x.down
+      from (
+        select b.account, r.round_id, r.outcome, r.up_pool, r.down_pool, r.fee,
+          coalesce(sum(b.amount) filter (where b.is_up), 0) as up, coalesce(sum(b.amount) filter (where not b.is_up), 0) as down
+        from round_bets b join rounds r on r.chain_id = b.chain_id and r.round_id = b.round_id
+        where b.chain_id = ${publicEnv.chainId} and r.outcome <> 'NONE'
+          and (${interval}::interval is null or r.settled_at >= now() - ${interval}::interval)
+        group by b.account, r.round_id, r.outcome, r.up_pool, r.down_pool, r.fee
+      ) x
     ),
     scored as (
       select *, case when net_yes > net_no then 'YES' when net_no > net_yes then 'NO' else null end as side from per
@@ -85,7 +102,7 @@ export async function userStats(account: string) {
   if (!sql) return null;
   const [row] = await sql<{ markets: number; resolved: number; correct: number; incorrect: number; pnl: string | null; volume: string | null }[]>`
     with per as (
-      select t.market_id, m.status, m.outcome,
+      select t.market_id::text as market_key, m.status, m.outcome,
         coalesce(sum(t.collateral_in) filter (where t.action in ('buy','split')), 0) as cost,
         coalesce(sum(t.collateral_out) filter (where t.action in ('sell','merge','redeem')), 0) as proceeds,
         coalesce(sum(t.collateral_in) filter (where t.action = 'buy'), 0) as volume,
@@ -95,6 +112,23 @@ export async function userStats(account: string) {
       where t.chain_id = ${publicEnv.chainId} and t.account = ${account.toLowerCase()}
         and t.action in ('buy','sell','split','merge','redeem')
       group by t.market_id, m.status, m.outcome
+      union all
+      select 'round:' || x.round_id, case when x.outcome = 'NONE' then 'OPEN' else 'RESOLVED' end,
+        case x.outcome when 'UP' then 'YES' when 'DOWN' then 'NO' else 'PUSH' end,
+        x.up + x.down,
+        case x.outcome
+          when 'NONE' then 0
+          when 'UP' then case when x.up > 0 then x.up + trunc(x.up * (x.down_pool - x.fee) / x.up_pool) else 0 end
+          when 'DOWN' then case when x.down > 0 then x.down + trunc(x.down * (x.up_pool - x.fee) / x.down_pool) else 0 end
+          else x.up + x.down end,
+        x.up + x.down, x.up, x.down
+      from (
+        select r.round_id, r.outcome, r.up_pool, r.down_pool, r.fee,
+          coalesce(sum(b.amount) filter (where b.is_up), 0) as up, coalesce(sum(b.amount) filter (where not b.is_up), 0) as down
+        from round_bets b join rounds r on r.chain_id = b.chain_id and r.round_id = b.round_id
+        where b.chain_id = ${publicEnv.chainId} and b.account = ${account.toLowerCase()}
+        group by r.round_id, r.outcome, r.up_pool, r.down_pool, r.fee
+      ) x
     ), scored as (
       select *, case when net_yes > net_no then 'YES' when net_no > net_yes then 'NO' else null end as side from per
     )

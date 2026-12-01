@@ -52,6 +52,9 @@ The build environment could not reach the Coinbase API or Base RPC, so live-netw
 - ✅ Live at https://stocmoon.vercel.app (real Tokenized Stocks API data, live Alpaca chart, ticker)
 - ✅ 24/7 markets: every stock × every duration (5m–30D) + battles, settled on Hyperliquid stock-perp prices; tested on a
   Base Sepolia fork (104 markets + 3 battles opened in one cycle, settled and rolled over)
+- ✅ Parimutuel rounds (`StocMoonRounds`): no seed liquidity; bot settles rounds with bets; indexer + leaderboard + portfolio
+  claim-all; fork-tested end to end (win, loss, fee, double claim, one-sided refund)
+- 🟡 Rounds deployment on Base Sepolia — admin runs `script/DeployRounds.s.sol`, then the address goes into core config
 - ✅ Scales to thousands of markets a day: bot tracks markets by id (DB + chain), web lists every open market by id
 - ✅ Leaderboard / history / profiles work on serverless: on-demand schema + indexing via Blockscout (Base RPC caps getLogs to 200 blocks)
 - ✅ Bot container: `services/Dockerfile` + `railway.json` (image built and run locally; indexer backfills ~1.2k blocks/s)

@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { erc20Abi, maxUint256, type Address } from "viem";
 import {
   canScheduleIntradayIn, findSettlementProof, formatEt, hyperliquidQuotes, intradayAssetId, isIntradayOpen, mirrorAggregatorAbi,
-  nextIntradayOpen, oracleAdapterAbi, type IntradayHours, type MarketData,
-  stocMoonMarketsAbi,
+  nextIntradayOpen, normalizeRound, oracleAdapterAbi, type IntradayHours, type MarketData, type RawRound, type RoundData,
+  stocMoonMarketsAbi, stocMoonRoundsAbi,
 } from "@stocmoon/core";
 import { fetchAllTokenizedStocks } from "@stocmoon/core";
 import { ROOT, deployment, env, isMain, log, operatorKey, optEnv, sleep } from "./lib/env";
@@ -117,7 +117,7 @@ export async function setupIntraday() {
   const pseudo = new Map(symbols.map((s) => [cfg[s]!.intradayAsset.toLowerCase(), s]));
   const tracker = sharedTracker(client, d.lens, d.markets, d.chainId, db());
   log("operator", "started", {
-    operator: me, source: intradaySource(), symbols, durations, battles: battles.map((b) => `${b.a}:${b.b}:${b.dur}`),
+    operator: me, source: intradaySource(), rounds: d.rounds ?? null, ammMarkets: !d.rounds || process.env.INTRADAY_AMM === "true", symbols, durations, battles: battles.map((b) => `${b.a}:${b.b}:${b.dur}`),
     hours: ALWAYS ? "24/7" : HOURS, liquidityUsdc: Number(liquidity) / 1e6,
   });
 
@@ -254,7 +254,9 @@ export async function setupIntraday() {
       }
     }
 
-    // 3. keep a market open for every stock × duration (and every battle)
+    // 3. keep a market open for every stock × duration (and every battle) — AMM mode only; with the parimutuel
+    //    rounds contract configured nobody needs to open markets (INTRADAY_AMM=true keeps opening them anyway)
+    if (d.rounds && process.env.INTRADAY_AMM !== "true") return;
     const minLiq = (await client.readContract({ address: d.markets, abi: stocMoonMarketsAbi, functionName: "minInitialLiquidity" })) as bigint;
     liquidity = liquidityWanted > minLiq ? liquidityWanted : minLiq;
     let budget = (await client.readContract({ address: d.usdc, abi: erc20Abi, functionName: "balanceOf", args: [me] })) as bigint;
@@ -311,6 +313,63 @@ export async function setupIntraday() {
   }
   let warnedShortAt = 0;
 
+  // ---------------------------------------------------------------- parimutuel rounds
+  // Every round that received a bet is listed onchain in order (`getRounds`); the bot follows that list with a
+  // cursor and settles each round once it has closed (or voids it after the resolution window).
+  let roundsCursor = 0;
+  const pendingRounds = new Map<string, RoundData>();
+  async function roundsTick(blockTs: number) {
+    if (!d.rounds) return;
+    const count = Number(await client.readContract({ address: d.rounds, abi: stocMoonRoundsAbi, functionName: "roundsCount" }));
+    while (roundsCursor < count) {
+      const [ids, rs] = (await client.readContract({
+        address: d.rounds, abi: stocMoonRoundsAbi, functionName: "getRounds", args: [BigInt(roundsCursor), 200n],
+      })) as unknown as [bigint[], RawRound[]];
+      ids.forEach((id, i) => {
+        const r = normalizeRound(id, rs[i]!);
+        if (r.outcome === "NONE") pendingRounds.set(r.id, r);
+      });
+      roundsCursor += ids.length;
+      if (!ids.length) break;
+    }
+    const due = [...pendingRounds.values()].filter((r) => blockTs > r.closeTime);
+    if (!due.length) return;
+    // refresh pools (bets may have arrived after we first saw the round)
+    const fresh = (await client.multicall({
+      allowFailure: false,
+      contracts: due.map((r) => ({ address: d.rounds!, abi: stocMoonRoundsAbi, functionName: "getRound", args: [BigInt(r.id)] }) as const),
+    })) as unknown as RawRound[];
+    const window = Number(await client.readContract({ address: d.rounds, abi: stocMoonRoundsAbi, functionName: "resolutionWindow" }));
+    const calls: Call[] = [];
+    due.forEach((old, i) => {
+      const r = normalizeRound(BigInt(old.id), fresh[i]!);
+      if (r.outcome !== "NONE") pendingRounds.delete(r.id);
+      else pendingRounds.set(r.id, r);
+    });
+    for (const r of due.map((x) => pendingRounds.get(x.id)).filter((x): x is RoundData => Boolean(x))) {
+      const label = `${r.duration}s@${r.lockTime}`;
+      if (r.upPool === "0" || r.downPool === "0") {
+        calls.push({ address: d.rounds, abi: stocMoonRoundsAbi, functionName: "settle", args: [BigInt(r.id), 0n, 0n, 0n, 0n], label: `${label} one-sided` });
+        continue;
+      }
+      try {
+        const a = await findSettlementProof(client, r.feed, BigInt(r.lockTime));
+        const b = await findSettlementProof(client, r.feed, BigInt(r.closeTime));
+        if (r.lockTime - Number(a.updatedAt) > r.maxStaleness || r.closeTime - Number(b.updatedAt) > r.maxStaleness) throw new Error("stale price");
+        calls.push({ address: d.rounds, abi: stocMoonRoundsAbi, functionName: "settle", args: [BigInt(r.id), a.roundId, a.nextRoundId, b.roundId, b.nextRoundId], label });
+      } catch (e) {
+        if (blockTs > r.closeTime + window) {
+          calls.push({ address: d.rounds, abi: stocMoonRoundsAbi, functionName: "invalidate", args: [BigInt(r.id)], label });
+        } else if (blockTs > r.closeTime + 600) {
+          log("operator", "round not settleable yet", { round: label, error: (e as Error).message.slice(0, 120) });
+        }
+      }
+    }
+    if (!calls.length) return;
+    const ok = await sendAll(client, wallet as never, calls, "operator");
+    ok.forEach((good, i) => good && pendingRounds.delete(String(calls[i]!.args[0])));
+  }
+
   let lastPush = 0;
   let lastKeep = 0;
   let announcedClosed = false;
@@ -328,7 +387,9 @@ export async function setupIntraday() {
     }
     if (Date.now() - lastKeep >= keeperEvery) {
       lastKeep = Date.now();
-      await keeperTick(Number((await client.getBlock()).timestamp));
+      const now = Number((await client.getBlock()).timestamp);
+      await keeperTick(now);
+      await roundsTick(now).catch((e) => log("operator", "rounds tick failed", { error: (e as Error).message.slice(0, 200) }));
     }
   };
   return { tick };

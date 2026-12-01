@@ -20,6 +20,7 @@ Built for the **Base Stocks Maxxing** hackathon, *Programmable Stock Markets* tr
 | Settlement | Permissionless: anyone submits the feed round in effect at close; the contract verifies it. Stale/unavailable price ⇒ INVALID (0.50/share) |
 | Stock Battles | Two stocks, higher **percentage** return wins (exact cross-multiplication onchain) |
 | Earnings markets | YES/NO with fixed public source, resolver + dispute window |
+| Parimutuel rounds | **No liquidity needed from anyone**: bet UP or DOWN on any stock in 5m–30D rounds, 24/7. Winners share the losing pool (3% fee from the losing pool only); tie or one-sided = full refund. Start/end prices proved onchain (`StocMoonRounds`, see `docs/PARIMUTUEL.md`) |
 | 24/7 markets | A market on **every stock × every duration** (5m, 15m, 30m, 1H, 4H, 24H, 7D, 30D) plus NVDA vs TSLA battles, open **around the clock — nights, weekends, holidays**. Settled on Hyperliquid's stock perpetual mark price × token multiplier (perps trade 24/7), published onchain by the operator (testnet trust assumption) |
 | Live chart & P&L | Moon-style candlestick chart (1s–1D) on the same 24/7 price the markets settle on; open P&L card with close-all |
 | Market ticker | Scrolling bar: 24/7 status, US exchange session, live durations and every open market |
@@ -34,7 +35,7 @@ packages/core/     Shared TS: Tokenized Stocks API client, feed calendar, settle
 web/               Next.js 16 app (UI + API routes)
 services/          Node services: migrate, assets:sync, indexer, keeper, relayer, snapshotter, create-event
 db/migrations/     PostgreSQL schema (Supabase compatible)
-docs/              RESEARCH.md · ARCHITECTURE.md · CHECKLIST.md · RAILWAY.md · OPERATOR.md
+docs/              RESEARCH.md · ARCHITECTURE.md · CHECKLIST.md · RAILWAY.md · OPERATOR.md · PARIMUTUEL.md (plan)
 scripts/local/     Local end-to-end harness (two anvil chains + synthetic fixture API)
 ```
 

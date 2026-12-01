@@ -6,6 +6,13 @@ Goes live once `script/DeployRounds.s.sol` is run by the admin and the address i
 Defaults: fee 3% of the losing pool, betting closes 10s before lock, minimum bet 1 USDC, no maximum, all 13 stocks ×
 5m/15m/30m/1H/4H/24H/7D/30D, 24/7 on the Hyperliquid-based feeds.
 
+**Target ("big move") rounds** — leverage-style payouts without borrowing: next to every UP/DOWN round there are rounds
+asking *"will the price move at least ±0.5% / ±1% / ±2% from the start price by the close?"* (`targetBps`, admin
+allowlist, ±50% max). YES (stored in the UP pool) wins if the close is at or beyond `start × (1 + target)` — checked
+exactly as `close × 10000 ≥ start × (10000 + target)` (≤ for negative targets) — NO wins otherwise; there is no tie.
+Unlikely targets attract little YES money, so YES pays a large multiple (e.g. 10×) while every loss stays capped at
+the stake and no liquidity or margin is involved.
+
 ## Why
 
 With the AMM, every market needs seed USDC from whoever opens it, and that liquidity provider takes the other side of

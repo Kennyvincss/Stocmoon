@@ -274,8 +274,9 @@ export async function syncRounds(sql: Sql, client: PublicClient, o: RoundsSyncOp
       const id = String(a.id);
       const base = { tx: ev.transactionHash, li: ev.logIndex, block: ev.blockNumber.toString(), time: times[i] ?? null };
       if (ev.eventName === "RoundStarted") {
-        await tx`insert into rounds (chain_id, round_id, asset, duration, lock_time, feed)
-          values (${o.chainId}, ${id}, ${(a.asset as string).toLowerCase()}, ${Number(a.duration)}, to_timestamp(${Number(a.lockTime)}), ${(a.feed as string).toLowerCase()})
+        await tx`insert into rounds (chain_id, round_id, asset, duration, lock_time, feed, target_bps)
+          values (${o.chainId}, ${id}, ${(a.asset as string).toLowerCase()}, ${Number(a.duration)}, to_timestamp(${Number(a.lockTime)}),
+            ${(a.feed as string).toLowerCase()}, ${Number(a.targetBps ?? 0)})
           on conflict do nothing`;
       } else if (ev.eventName === "BetPlaced") {
         await tx`insert into round_bets (chain_id, round_id, account, is_up, amount, block_number, block_time, tx_hash, log_index)

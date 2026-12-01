@@ -56,7 +56,7 @@ contract RoundsTest is Test {
 
     function _bet(address who, bool up, uint256 amount) internal returns (uint256 id) {
         vm.prank(who);
-        id = rounds.bet(NVDA, M5, L, up, amount);
+        id = rounds.bet(NVDA, M5, L, 0, up, amount);
     }
 
     /// pushes the lock price just before lock, the close price just before close, and a round after close
@@ -100,53 +100,53 @@ contract RoundsTest is Test {
         _bet(bob, true, 5 * USDC);
         assertEq(rounds.roundsCount(), 1); // same round
         assertEq(rounds.getRound(id).upPool, 15 * USDC);
-        assertEq(id, rounds.roundIdOf(NVDA, M5, L));
+        assertEq(id, rounds.roundIdOf(NVDA, M5, L, 0));
     }
 
     function test_revert_offGridOrClosedOrEarly() public {
         vm.startPrank(alice);
         vm.expectRevert(abi.encodeWithSelector(StocMoonRounds.NotOnGrid.selector, L + 1, M5));
-        rounds.bet(NVDA, M5, L + 1, true, USDC);
+        rounds.bet(NVDA, M5, L + 1, 0, true, USDC);
         vm.expectRevert(abi.encodeWithSelector(StocMoonRounds.BettingNotOpen.selector, L + M5));
-        rounds.bet(NVDA, M5, L + M5, true, USDC); // the round after next
+        rounds.bet(NVDA, M5, L + M5, 0, true, USDC); // the round after next
         vm.warp(L - 10); // inside the 10s cutoff
         vm.expectRevert(abi.encodeWithSelector(StocMoonRounds.BettingClosed.selector, L));
-        rounds.bet(NVDA, M5, L, true, USDC);
+        rounds.bet(NVDA, M5, L, 0, true, USDC);
         vm.expectRevert(abi.encodeWithSelector(StocMoonRounds.DurationNotAllowed.selector, uint32(7)));
-        rounds.bet(NVDA, 7, 7 * 300_000_000, true, USDC);
+        rounds.bet(NVDA, 7, 7 * 300_000_000, 0, true, USDC);
         vm.stopPrank();
     }
 
     function test_revert_limitsPauseEligibilityStaleFeed() public {
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(StocMoonRounds.BetTooSmall.selector, USDC - 1, USDC));
-        rounds.bet(NVDA, M5, L, true, USDC - 1);
+        rounds.bet(NVDA, M5, L, 0, true, USDC - 1);
 
         vm.prank(admin);
         rounds.setConfig(300, 10, 1 days, USDC, 50 * USDC);
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(StocMoonRounds.BetTooLarge.selector, 51 * USDC, 50 * USDC));
-        rounds.bet(NVDA, M5, L, true, 51 * USDC);
+        rounds.bet(NVDA, M5, L, 0, true, 51 * USDC);
 
         vm.prank(admin);
         rounds.setPaused(true);
         vm.prank(alice);
         vm.expectRevert(StocMoonRounds.Paused.selector);
-        rounds.bet(NVDA, M5, L, true, USDC);
+        rounds.bet(NVDA, M5, L, 0, true, USDC);
         vm.prank(admin);
         rounds.setPaused(false);
 
         elig.set(true, alice, false);
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(StocMoonRounds.NotEligible.selector, alice));
-        rounds.bet(NVDA, M5, L, true, USDC);
+        rounds.bet(NVDA, M5, L, 0, true, USDC);
         elig.set(false, alice, false);
 
         vm.warp(block.timestamp + 400); // feed older than its 300s staleness
         uint64 l2 = rounds.bettingLockTime(M5);
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(StocMoonRounds.NotTradable.selector, NVDA));
-        rounds.bet(NVDA, M5, l2, true, USDC);
+        rounds.bet(NVDA, M5, l2, 0, true, USDC);
     }
 
     // ---------------------------------------------------------------- settlement & payouts
@@ -304,7 +304,7 @@ contract RoundsTest is Test {
         _bet(alice, true, USDC);
         uint64 l15 = rounds.bettingLockTime(15 minutes);
         vm.prank(alice);
-        rounds.bet(NVDA, 15 minutes, l15, false, USDC);
+        rounds.bet(NVDA, 15 minutes, l15, 0, false, USDC);
         (uint256[] memory ids, StocMoonRounds.Round[] memory rs) = rounds.getRounds(0, 10);
         assertEq(ids.length, 2);
         assertEq(rs[1].duration, 15 minutes);
@@ -337,5 +337,94 @@ contract RoundsTest is Test {
         }
         assertLe(pa + pb + pc + rounds.feesAccrued(), sa + sb + sc);
         assertGe(usdc.balanceOf(address(rounds)), rounds.feesAccrued());
+    }
+
+    // ---------------------------------------------------------------- target rounds
+
+    function _betT(address who, int16 target, bool yes, uint256 amount) internal returns (uint256 id) {
+        vm.prank(who);
+        id = rounds.bet(NVDA, M5, L, target, yes, amount);
+    }
+
+    function test_target_hitExactlyAtThresholdPaysBig() public {
+        uint256 id = _betT(alice, 100, true, 2 * USDC); // YES: +1% or more
+        _betT(bob, 100, false, 20 * USDC); // NO
+        assertTrue(id != rounds.roundIdOf(NVDA, M5, L, 0)); // separate pool from the UP/DOWN round
+        assertEq(rounds.getRound(id).targetBps, 100);
+        (uint80 lr, uint80 cr) = _prices(150e8, 151.5e8); // exactly +1.00%
+        _settle(id, lr, cr);
+        assertEq(uint8(rounds.getRound(id).outcome), uint8(StocMoonRounds.Outcome.UP));
+        // 2 + 2 × (20 − 0.6) / 2 = 21.4 USDC: a 10.7× payout
+        assertEq(_claim(alice, id), 21_400_000);
+        assertEq(_claim(bob, id), 0);
+    }
+
+    function test_target_missedByOneUnit() public {
+        uint256 id = _betT(alice, 100, true, 2 * USDC);
+        _betT(bob, 100, false, 20 * USDC);
+        (uint80 lr, uint80 cr) = _prices(150e8, 151.5e8 - 1);
+        _settle(id, lr, cr);
+        assertEq(uint8(rounds.getRound(id).outcome), uint8(StocMoonRounds.Outcome.DOWN));
+        assertEq(_claim(alice, id), 0);
+        assertEq(_claim(bob, id), 20 * USDC + 2 * USDC - 60_000); // NO wins the 2, minus 3% fee
+    }
+
+    function test_target_negative() public {
+        uint256 id = _betT(alice, -200, true, 5 * USDC); // YES: −2% or more
+        _betT(bob, -200, false, 5 * USDC);
+        (uint80 lr, uint80 cr) = _prices(150e8, 147e8); // exactly −2%
+        _settle(id, lr, cr);
+        assertEq(uint8(rounds.getRound(id).outcome), uint8(StocMoonRounds.Outcome.UP));
+        assertGt(_claim(alice, id), 5 * USDC);
+
+        L = rounds.bettingLockTime(M5);
+        feed.push(147e8, block.timestamp);
+        uint256 id2 = _betT(alice, -200, true, 5 * USDC);
+        _betT(bob, -200, false, 5 * USDC);
+        (lr, cr) = _prices(150e8, 147.0001e8); // a hair short of −2%
+        _settle(id2, lr, cr);
+        assertEq(uint8(rounds.getRound(id2).outcome), uint8(StocMoonRounds.Outcome.DOWN));
+    }
+
+    function test_target_noMoveIsNotATie() public {
+        uint256 id = _betT(alice, 50, true, USDC);
+        _betT(bob, 50, false, USDC);
+        (uint80 lr, uint80 cr) = _prices(150e8, 150e8);
+        _settle(id, lr, cr);
+        assertEq(uint8(rounds.getRound(id).outcome), uint8(StocMoonRounds.Outcome.DOWN)); // target missed, NO wins
+    }
+
+    function test_target_allowlist() public {
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(StocMoonRounds.TargetNotAllowed.selector, int16(300)));
+        rounds.bet(NVDA, M5, L, 300, true, USDC);
+        assertTrue(rounds.targetEnabled(-50) && rounds.targetEnabled(200) && rounds.targetEnabled(0));
+        vm.startPrank(admin);
+        rounds.setTarget(300, true);
+        vm.expectRevert(StocMoonRounds.InvalidConfig.selector);
+        rounds.setTarget(5001, true);
+        vm.expectRevert(StocMoonRounds.InvalidConfig.selector);
+        rounds.setTarget(0, false);
+        vm.stopPrank();
+        _betT(alice, 300, true, USDC);
+    }
+
+    /// Target rounds: whatever the close, payouts are backed and winners never get back less than their stake.
+    function testFuzz_targetPayoutsBacked(uint96 a, uint96 b, int64 move, uint8 tsel) public {
+        int16[6] memory ts = [int16(50), -50, 100, -100, 200, -200];
+        int16 t = ts[tsel % 6];
+        uint256 sa = bound(uint256(a), USDC, 100_000 * USDC);
+        uint256 sb = bound(uint256(b), USDC, 100_000 * USDC);
+        int256 closePx = int256(150e8) + int256(bound(int256(move), -10e8, 10e8));
+        uint256 id = _betT(alice, t, true, sa);
+        _betT(bob, t, false, sb);
+        (uint80 lr, uint80 cr) = _prices(150e8, closePx);
+        _settle(id, lr, cr);
+        uint256 pa = _claim(alice, id);
+        uint256 pb = _claim(bob, id);
+        bool yes = rounds.getRound(id).outcome == StocMoonRounds.Outcome.UP;
+        if (yes) assertGe(pa, sa);
+        else assertGe(pb, sb);
+        assertLe(pa + pb + rounds.feesAccrued(), sa + sb);
     }
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useReadContracts } from "wagmi";
-import { DURATION_LABELS, stocMoonRoundsAbi } from "@stocmoon/core";
+import { DURATION_LABELS, roundSideLabels, stocMoonRoundsAbi, targetLabel } from "@stocmoon/core";
 import type { UserRoundBet } from "@/lib/server/rounds";
 import { publicEnv } from "@/lib/public-env";
 import { fmtDateTime, fmtUsdc } from "@/lib/format";
@@ -51,6 +51,7 @@ export function RoundBets({ address }: { address: `0x${string}` }) {
           {bets.map((b) => {
             const stake = BigInt(b.up) + BigInt(b.down);
             const side = BigInt(b.up) >= BigInt(b.down) ? "UP" : "DOWN";
+            const names = roundSideLabels(b.targetBps);
             const payout = b.payout ? BigInt(b.payout) : null;
             const status = b.outcome === "NONE" ? "Open" : b.outcome === "REFUND" || b.outcome === "INVALID" ? "Refund" : b.outcome === side ? "Won" : "Lost";
             return (
@@ -60,7 +61,8 @@ export function RoundBets({ address }: { address: `0x${string}` }) {
                   <div className="font-medium">
                     {b.token ? <Link className="hover:underline" href={`/stocks/${b.token}`}>{(b.symbol ?? "?").replace(/c$/, "")}</Link> : "?"}{" "}
                     <span className="text-muted">{DURATION_LABELS[b.duration] ?? `${b.duration}s`}</span>{" "}
-                    <span className={side === "UP" ? "text-up" : "text-down"}>{side}</span>
+                    {b.targetBps ? <span className="text-muted">{targetLabel(b.targetBps)} </span> : null}
+                    <span className={side === "UP" ? "text-up" : "text-down"}>{side === "UP" ? names.up : names.down}</span>
                   </div>
                   <div className="text-xs text-muted">{fmtDateTime(b.lockTime)} → {fmtDateTime(b.closeTime)}</div>
                 </div>

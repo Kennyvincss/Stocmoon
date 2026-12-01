@@ -80,6 +80,19 @@ export const stocMoonRoundsAbi = [
   },
   {
     "type": "function",
+    "name": "MAX_TARGET_BPS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "int16",
+        "internalType": "int16"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "TREASURY_ROLE",
     "inputs": [],
     "outputs": [
@@ -109,6 +122,11 @@ export const stocMoonRoundsAbi = [
         "name": "lockTime",
         "type": "uint64",
         "internalType": "uint64"
+      },
+      {
+        "name": "targetBps",
+        "type": "int16",
+        "internalType": "int16"
       },
       {
         "name": "isUp",
@@ -370,6 +388,11 @@ export const stocMoonRoundsAbi = [
             "internalType": "uint16"
           },
           {
+            "name": "targetBps",
+            "type": "int16",
+            "internalType": "int16"
+          },
+          {
             "name": "outcome",
             "type": "uint8",
             "internalType": "enum StocMoonRounds.Outcome"
@@ -464,6 +487,11 @@ export const stocMoonRoundsAbi = [
             "name": "feeBps",
             "type": "uint16",
             "internalType": "uint16"
+          },
+          {
+            "name": "targetBps",
+            "type": "int16",
+            "internalType": "int16"
           },
           {
             "name": "outcome",
@@ -679,6 +707,11 @@ export const stocMoonRoundsAbi = [
         "name": "lockTime",
         "type": "uint64",
         "internalType": "uint64"
+      },
+      {
+        "name": "targetBps",
+        "type": "int16",
+        "internalType": "int16"
       }
     ],
     "outputs": [
@@ -788,6 +821,24 @@ export const stocMoonRoundsAbi = [
   },
   {
     "type": "function",
+    "name": "setTarget",
+    "inputs": [
+      {
+        "name": "targetBps",
+        "type": "int16",
+        "internalType": "int16"
+      },
+      {
+        "name": "enabled",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "settle",
     "inputs": [
       {
@@ -827,6 +878,25 @@ export const stocMoonRoundsAbi = [
         "name": "interfaceId",
         "type": "bytes4",
         "internalType": "bytes4"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "targetEnabled",
+    "inputs": [
+      {
+        "name": "targetBps",
+        "type": "int16",
+        "internalType": "int16"
       }
     ],
     "outputs": [
@@ -1173,6 +1243,12 @@ export const stocMoonRoundsAbi = [
         "internalType": "uint64"
       },
       {
+        "name": "targetBps",
+        "type": "int16",
+        "indexed": false,
+        "internalType": "int16"
+      },
+      {
         "name": "feed",
         "type": "address",
         "indexed": false,
@@ -1183,6 +1259,25 @@ export const stocMoonRoundsAbi = [
         "type": "uint32",
         "indexed": false,
         "internalType": "uint32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "TargetUpdated",
+    "inputs": [
+      {
+        "name": "targetBps",
+        "type": "int16",
+        "indexed": true,
+        "internalType": "int16"
+      },
+      {
+        "name": "enabled",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
       }
     ],
     "anonymous": false
@@ -1367,6 +1462,17 @@ export const stocMoonRoundsAbi = [
         "name": "token",
         "type": "address",
         "internalType": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "TargetNotAllowed",
+    "inputs": [
+      {
+        "name": "targetBps",
+        "type": "int16",
+        "internalType": "int16"
       }
     ]
   },

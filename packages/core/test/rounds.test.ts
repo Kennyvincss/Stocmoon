@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { bettingLockTime, liveLockTime, payoutMultiplier, roundIdOf, roundPayout, roundPhase } from "../src/rounds";
+import { bettingLockTime, liveLockTime, payoutMultiplier, roundIdOf, roundPayout, roundPhase, targetLabel, targetPrice } from "../src/rounds";
 
 describe("rounds helpers", () => {
   it("matches the contract's round id encoding", () => {
-    // cast keccak $(cast abi-encode "f(address,uint32,uint64)" 0x00000000000000000000000000000000A11cE001 300 1800000300)
-    const id = roundIdOf("0x00000000000000000000000000000000A11cE001", 300, 1_800_000_300n);
-    expect(id).toBe(0x2a3685a92bc8b27c205553cc79099c03ec57c7fe34b14ce341fdf6d025d6aa9fn);
+    // cast keccak $(cast abi-encode "f(address,uint32,uint64,int16)" 0x00000000000000000000000000000000A11cE001 300 1800000300 <target>)
+    const a = "0x00000000000000000000000000000000A11cE001" as const;
+    expect(roundIdOf(a, 300, 1_800_000_300n)).toBe(0x0dbe6af910704b425f2607b03522eb02af42aa68295093159a14da1c83dfe447n);
+    expect(roundIdOf(a, 300, 1_800_000_300n, 100)).toBe(0x42cd0bb69a507dc69d97ea5cf2a8c7f3d830e23dc9d27808a45ea584fa082dcdn);
+    expect(roundIdOf(a, 300, 1_800_000_300n, -200)).toBe(0xcb49c59ed215bbd3e1b932deb8553be40cd23c24fae1ac3986c2b8f8f0c7fee2n);
   });
 
   it("finds the betting and live rounds on the grid", () => {
@@ -25,5 +27,13 @@ describe("rounds helpers", () => {
     expect(roundPayout("UP", 30_000_000n, 0n, 40_000_000n, 60_000_000n, 1_800_000n)).toBe(73_650_000n);
     expect(roundPayout("UP", 0n, 60_000_000n, 40_000_000n, 60_000_000n, 1_800_000n)).toBe(0n);
     expect(roundPayout("REFUND", 5n, 7n, 0n, 0n, 0n)).toBe(12n);
+  });
+
+  it("labels and prices targets", () => {
+    expect(targetLabel(0)).toBe("");
+    expect(targetLabel(100)).toBe("+1%");
+    expect(targetLabel(-50)).toBe("−0.5%");
+    expect(targetPrice(150, 100)).toBeCloseTo(151.5);
+    expect(targetPrice(150, -200)).toBeCloseTo(147);
   });
 });

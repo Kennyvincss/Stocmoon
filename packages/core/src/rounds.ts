@@ -31,11 +31,11 @@ export function targetPrice(lockPrice: number, targetBps: number): number {
 
 /** Deployed StocMoonRounds per chain (NEXT_PUBLIC_ROUNDS_ADDRESS / ROUNDS_ADDRESS override it). */
 export const ROUNDS_ADDRESSES: Record<number, Address | undefined> = {
-  84532: undefined,
+  84532: "0x88a74376E9948e23cb02572a9cEC396d99F73044",
 };
 /** Block the rounds contract was deployed in (indexing starts there). */
 export const ROUNDS_DEPLOY_BLOCKS: Record<number, number | undefined> = {
-  84532: undefined,
+  84532: 66361495,
 };
 
 export const ROUND_OUTCOMES = ["NONE", "UP", "DOWN", "REFUND", "INVALID"] as const;

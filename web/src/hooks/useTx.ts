@@ -19,6 +19,9 @@ function describe(e: unknown): string {
     const revert = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
     if (revert?.data?.errorName) return `Reverted: ${revert.data.errorName}`;
     if (/User rejected|denied/i.test(e.shortMessage)) return "Transaction rejected in wallet";
+    if (/not been authorized by the user/i.test(e.message)) {
+      return "Your wallet hasn't connected this account to StocMoon (did you switch accounts?). Disconnect and reconnect your wallet with the account you want to use.";
+    }
     return e.shortMessage;
   }
   return (e as Error)?.message ?? "Unknown error";

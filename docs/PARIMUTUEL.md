@@ -6,9 +6,9 @@ Goes live once `script/DeployRounds.s.sol` is run by the admin and the address i
 Defaults: fee 3% of the losing pool, betting closes 10s before lock, minimum bet 1 USDC, no maximum, all 13 stocks ×
 5m/15m/30m/1H/4H/24H/7D/30D, 24/7 on the Hyperliquid-based feeds.
 
-**Betting window** — each (stock, duration) runs in cycles: a 60-second betting window (closing 10s before the start),
+**Betting window** — each (stock, duration) runs in cycles: a 180-second betting window (closing 10s before the start),
 then the round itself, during which nobody can bet; the next window opens when it ends. Lock times are
-`k × (60 + duration) + 60` on the UTC epoch grid (`bettingWindow` is fixed per deployment). The UI counts down
+`k × (180 + duration) + 180` on the UTC epoch grid (`bettingWindow` is fixed per deployment). The UI counts down
 "Next round starting in N seconds…" during the window and "Next round opens for betting in …" while a round runs.
 
 **Target ("big move") rounds** — leverage-style payouts without borrowing: next to every UP/DOWN round there are rounds

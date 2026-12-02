@@ -101,7 +101,7 @@ export function roundIdOf(asset: Address, duration: number, lockTime: number | b
 }
 
 /** Seconds before each round starts during which it takes bets (fixed per deployment, read from the contract). */
-export const ROUND_BETTING_WINDOW = 60;
+export const ROUND_BETTING_WINDOW = 180;
 
 export interface RoundCycle {
   /** start (lock) time of the round of the current cycle */

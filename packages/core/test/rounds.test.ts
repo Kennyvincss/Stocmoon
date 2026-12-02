@@ -11,15 +11,16 @@ describe("rounds helpers", () => {
   });
 
   it("follows the betting-window cycle like the contract", () => {
-    // 5m rounds: 360s cycles; betting for the round starting at T+60 is open from T to T+50
-    const T = 360 * 5_000_000;
-    expect(bettingLockTime(T, 300)).toBe(T + 60);
-    expect(bettingLockTime(T + 49, 300)).toBe(T + 60);
-    expect(bettingLockTime(T + 50, 300)).toBe(0); // inside the 10s cutoff
-    expect(roundCycle(T + 55, 300).phase).toBe("starting");
-    expect(roundCycle(T + 61, 300)).toMatchObject({ phase: "live", lockTime: T + 60, closeTime: T + 360, nextBettingOpensAt: T + 360 });
-    expect(bettingLockTime(T + 200, 300)).toBe(0); // no bets while the round runs
-    expect(bettingLockTime(T + 360, 300)).toBe(T + 420); // next window
+    // 5m rounds with a 180s window: 480s cycles; betting for the round starting at T+180 is open from T to T+170
+    const T = 480 * 4_000_000;
+    expect(bettingLockTime(T, 300)).toBe(T + 180);
+    expect(bettingLockTime(T + 169, 300)).toBe(T + 180);
+    expect(bettingLockTime(T + 170, 300)).toBe(0); // inside the 10s cutoff
+    expect(roundCycle(T + 175, 300).phase).toBe("starting");
+    expect(roundCycle(T + 181, 300)).toMatchObject({ phase: "live", lockTime: T + 180, closeTime: T + 480, nextBettingOpensAt: T + 480 });
+    expect(bettingLockTime(T + 300, 300)).toBe(0); // no bets while the round runs
+    expect(bettingLockTime(T + 480, 300)).toBe(T + 660); // next window
+    expect(bettingLockTime(360 * 5_000_000, 300, 10, 60)).toBe(360 * 5_000_000 + 60); // any window size
     expect(roundPhase({ lockTime: 1000, closeTime: 1300, outcome: "NONE" }, 980)).toBe("betting");
     expect(roundPhase({ lockTime: 1000, closeTime: 1300, outcome: "NONE" }, 1100)).toBe("live");
     expect(roundPhase({ lockTime: 1000, closeTime: 1300, outcome: "NONE" }, 1301)).toBe("settling");

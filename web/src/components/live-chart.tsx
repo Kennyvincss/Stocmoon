@@ -14,12 +14,8 @@ import { cn } from "@/lib/utils";
 import { fmtUsd } from "@/lib/format";
 
 export interface LiveResponse {
-  source: "hyperliquid" | "alpaca" | "pyth" | "reference";
-  session?: "regular" | "24/7";
-  liveConfigured?: boolean;
   price: number | null;
   time: number | null;
-  reference: { price: number | null; time: number | null };
 }
 
 const FRAMES = [

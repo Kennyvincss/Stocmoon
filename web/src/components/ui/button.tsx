@@ -4,12 +4,12 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium transition-[background,color,transform,opacity] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 select-none",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl font-medium transition-[background,color,transform,opacity] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 select-none",
   {
     variants: {
       variant: {
-        default: "bg-accent text-accent-fg hover:opacity-90",
-        outline: "border border-border bg-transparent hover:bg-surface-2",
+        default: "bg-accent text-accent-fg shadow-[0_8px_24px_-10px_var(--accent)] hover:brightness-110",
+        outline: "border border-border bg-surface/40 hover:bg-surface-2",
         ghost: "hover:bg-surface-2",
         subtle: "bg-surface-2 hover:bg-border",
         up: "bg-up text-white hover:opacity-90",

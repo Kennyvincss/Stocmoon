@@ -29,8 +29,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, [theme]);
 
   const rk = theme === "dark"
-    ? darkTheme({ accentColor: "#f4f4f2", accentColorForeground: "#0a0a0b", borderRadius: "large", overlayBlur: "small" })
-    : lightTheme({ accentColor: "#111113", accentColorForeground: "#ffffff", borderRadius: "large", overlayBlur: "small" });
+    ? darkTheme({ accentColor: "#7c3aed", accentColorForeground: "#ffffff", borderRadius: "medium", overlayBlur: "small" })
+    : lightTheme({ accentColor: "#6d28d9", accentColorForeground: "#ffffff", borderRadius: "medium", overlayBlur: "small" });
 
   return (
     <ThemeCtx.Provider value={{ theme, toggle: () => setTheme((t) => (t === "dark" ? "light" : "dark")) }}>

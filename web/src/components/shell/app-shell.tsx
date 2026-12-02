@@ -16,6 +16,8 @@ import { contractsConfigured, isTestnet, publicEnv } from "@/lib/public-env";
 import { appChain } from "@/lib/wagmi";
 import { fmtUsdc } from "@/lib/format";
 import { usePortfolio } from "@/lib/api";
+import { useQuery } from "@tanstack/react-query";
+import type { UserRoundBet } from "@/lib/server/rounds";
 
 function PortfolioShortcut() {
   const { address } = useAccount();
@@ -24,11 +26,20 @@ function PortfolioShortcut() {
     query: { enabled: Boolean(address && publicEnv.usdc), refetchInterval: 15_000 },
   });
   const p = usePortfolio(address);
+  // round bets (shared cache with the rounds panel and the portfolio list)
+  const rb = useQuery({
+    queryKey: ["round-bets", address?.toLowerCase()],
+    queryFn: async () => (await (await fetch(`/api/rounds/bets/${address}`)).json()) as { bets: UserRoundBet[] },
+    enabled: Boolean(address && publicEnv.rounds),
+    refetchInterval: 15_000,
+  });
   if (!address) {
     return <p className="text-xs leading-relaxed text-muted">Connect a wallet to see your balance and positions.</p>;
   }
-  const open = p.data?.positions.filter((x) => x.bucket === "open").length ?? 0;
-  const claim = p.data?.positions.filter((x) => x.bucket === "claimable").length ?? 0;
+  const bets = rb.data?.bets ?? [];
+  const open = (p.data?.positions.filter((x) => x.bucket === "open").length ?? 0) + bets.filter((b) => b.outcome === "NONE").length;
+  const claim = (p.data?.positions.filter((x) => x.bucket === "claimable").length ?? 0)
+    + bets.filter((b) => !b.claimed && b.payout !== null && BigInt(b.payout) > 0n).length;
   return (
     <Link href="/portfolio" className="block space-y-2 rounded-xl bg-surface-2 p-3 text-sm hover:bg-border">
       <div className="text-xs text-muted">Available</div>

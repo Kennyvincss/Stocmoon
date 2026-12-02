@@ -53,6 +53,8 @@ export function LivePnl({ asset, livePrice }: { asset: string; livePrice: number
   });
   if (!address) return null;
   const positions = q.data?.positions ?? [];
+  // with parimutuel rounds, positions live in the rounds panel; this card only covers older AMM markets
+  if (publicEnv.rounds && positions.length === 0) return null;
 
   const rows = positions.map((p) => {
     const shares = BigInt(p.shares);

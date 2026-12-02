@@ -9,7 +9,7 @@ import {
   DURATION_LABELS, feedToNumber, payoutMultiplier, roundSideLabels, stocMoonRoundsAbi, targetLabel, targetPrice,
 } from "@stocmoon/core";
 import type { StockView } from "@/lib/server/stocks";
-import type { RoundSlot, StockRounds } from "@/lib/server/rounds";
+import type { RoundSlot, StockRounds, UserRoundBet } from "@/lib/server/rounds";
 import { publicEnv } from "@/lib/public-env";
 import { fmtUsd, fmtUsdc, parseUsdcInput } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -103,6 +103,7 @@ export function RoundsPanel({ stock }: { stock: StockView }) {
         ) : (
           <>
             <NextRound stock={stock} data={data} slot={d.next} duration={duration} target={target} />
+            <MyPositions stock={stock} data={data} />
             <LiveRound data={data} slot={d.live} target={target} />
             <PreviousRound data={data} slot={d.previous} target={target} />
           </>
@@ -175,12 +176,13 @@ function NextRound({ stock, data, slot, duration, target }: { stock: StockView; 
   const min = big(cfg.minBet), max = big(cfg.maxBet);
   const reason = useMemo(() => {
     if (!open) return cfg.paused ? "Betting is paused" : "Betting closed — the next round opens in a moment";
+    if (data.tradable === false) return "Price feed not updating — betting paused";
     if (!units || units <= 0n) return "Enter an amount";
     if (units < min) return `Minimum bet ${fmtUsdc(min)}`;
     if (max > 0n && units > max) return `Maximum bet ${fmtUsdc(max)}`;
     if (balance !== undefined && units > balance) return "Insufficient USDC balance";
     return null;
-  }, [open, cfg.paused, units, min, max, balance]);
+  }, [open, cfg.paused, data.tradable, units, min, max, balance]);
   const needsApproval = units !== null && allowance !== undefined && units > allowance;
   const est = units && units > 0n ? payoutMultiplier(side, up, down, cfg.feeBps, units) : null;
 
@@ -195,6 +197,12 @@ function NextRound({ stock, data, slot, duration, target }: { stock: StockView; 
           Will {sym} move <b className={target > 0 ? "text-up" : "text-down"}>{targetLabel(target)}</b> or more from its start price
           within {label(duration)}? <span className="text-muted">YES pays big when the move is unlikely; your loss is capped at your stake.</span>
         </div>
+      )}
+      {data.tradable === false && (
+        <Notice>
+          The 24/7 price for {sym} hasn&apos;t updated for a while, so the contract isn&apos;t accepting bets (it never
+          lets you bet on a stale price). Betting reopens automatically as soon as the price feed is updating again.
+        </Notice>
       )}
       <Pools up={up} down={down} feeBps={cfg.feeBps} target={target} extraSide={side} extra={units ?? 0n} />
       <div className="grid grid-cols-2 gap-2">
@@ -264,14 +272,16 @@ function LiveRound({ data, slot, target }: { data: StockRounds; slot: RoundSlot;
         <div className="font-semibold">Live round</div>
         <div className="text-xs text-muted">Ends in <Countdown to={slot.closeTime} /></div>
       </div>
-      {!slot.round ? <div className="text-sm text-muted">No bets in this round.</div> : (
+      <div className="grid grid-cols-2 gap-2 text-sm">
+        <div><div className="text-xs text-muted">Start price{goal !== null ? " → target" : ""}</div>{start !== null ? fmtUsd(start) : "—"}{goal !== null ? ` → ${fmtUsd(goal)}` : ""}</div>
+        <div><div className="text-xs text-muted">Now</div>
+          <span className={cn(leading === "UP" || leading === "YES" ? "text-up" : leading === "DOWN" || leading === "NO" ? "text-down" : "")}>{nowPx !== null ? fmtUsd(nowPx) : "—"} {leading && leading !== "TIE" ? `· ${leading} leading` : ""}</span>
+        </div>
+      </div>
+      {!slot.round ? (
+        <div className="text-xs text-muted">Nobody bet in this round — betting for it closed when it locked. Place a bet on the next round above.</div>
+      ) : (
         <>
-          <div className="grid grid-cols-2 gap-2 text-sm">
-            <div><div className="text-xs text-muted">Start price{goal !== null ? " → target" : ""}</div>{start !== null ? fmtUsd(start) : "—"}{goal !== null ? ` → ${fmtUsd(goal)}` : ""}</div>
-            <div><div className="text-xs text-muted">Now</div>
-              <span className={cn(leading === "UP" || leading === "YES" ? "text-up" : leading === "DOWN" || leading === "NO" ? "text-down" : "")}>{nowPx !== null ? fmtUsd(nowPx) : "—"} {leading && leading !== "TIE" ? `· ${leading} leading` : ""}</span>
-            </div>
-          </div>
           <Pools up={up} down={down} feeBps={slot.round.feeBps} target={target} />
           {mine && (mine.up > 0n || mine.down > 0n) && (
             <div className="text-xs">Your bet: {mine.up > 0n && <span className="text-up">{names.up} {fmtUsdc(mine.up)} </span>}{mine.down > 0n && <span className="text-down">{names.down} {fmtUsdc(mine.down)}</span>}</div>
@@ -307,6 +317,110 @@ function PreviousRound({ data, slot, target }: { data: StockRounds; slot: RoundS
         </Button>
       )}
       <TxStatusLine tx={tx} labels={{ success: "Claimed." }} />
+    </div>
+  );
+}
+
+/**
+ * Every open position this wallet has on this stock (any duration, UP/DOWN or Big move), with its phase, the start
+ * price once locked, whether it is currently winning, and a claim button when a finished round pays out.
+ */
+function MyPositions({ stock, data }: { stock: StockView; data: StockRounds }) {
+  const { address } = useAccount();
+  const tx = useTx();
+  const nowMs = useNow(1_000);
+  const now = Math.floor(nowMs / 1000);
+  const q = useQuery({
+    queryKey: ["round-bets", address?.toLowerCase()],
+    queryFn: async () => (await (await fetch(`/api/rounds/bets/${address}`)).json()) as { available: boolean; bets: UserRoundBet[] },
+    enabled: Boolean(address),
+    refetchInterval: 8_000,
+  });
+  const mine = (q.data?.bets ?? []).filter((b) =>
+    b.token?.toLowerCase() === stock.address.toLowerCase() &&
+    (b.outcome === "NONE" || (!b.claimed && b.payout !== null && BigInt(b.payout) > 0n)));
+  if (!address || !mine.length) return null;
+  const dec = data.decimals ?? 8;
+  const nowPx = data.price ? feedToNumber(data.price.answer, dec) : null;
+  const cutoff = data.config?.betCutoff ?? 10;
+  // indicative P&L of the locked rounds if they ended at the current price (pools are final once locked)
+  let ifEnded: bigint | null = null;
+  for (const b of mine) {
+    if (b.outcome !== "NONE" || !b.startPrice || nowPx === null || now + cutoff < b.lockTime) continue;
+    const up = BigInt(b.up), down = BigInt(b.down);
+    const side: "UP" | "DOWN" = up >= down ? "UP" : "DOWN";
+    const stake = up + down;
+    const start = feedToNumber(b.startPrice, dec);
+    const goal = b.targetBps ? targetPrice(start, b.targetBps) : null;
+    const winning = b.targetBps === 0 ? (nowPx > start ? "UP" : nowPx < start ? "DOWN" : null) : ((b.targetBps > 0 ? nowPx >= goal! : nowPx <= goal!) ? "UP" : "DOWN");
+    const m = payoutMultiplier(side, BigInt(b.upPool), BigInt(b.downPool), b.feeBps);
+    const pnl = winning === null || m === null ? 0n : winning === side ? (stake * BigInt(Math.round(m * 1e6))) / 1_000_000n - stake : -stake;
+    ifEnded = (ifEnded ?? 0n) + pnl;
+  }
+
+  return (
+    <div className="space-y-2 rounded-2xl border border-accent/40 p-4">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="font-semibold">Your positions in {stock.symbol.replace(/c$/, "")}</div>
+          {ifEnded !== null && (
+            <div className="text-xs text-muted">
+              If the live rounds ended now: <span className={cn("tabular font-medium", ifEnded > 0n ? "text-up" : ifEnded < 0n ? "text-down" : "")}>{fmtUsdc(ifEnded, { signed: true })}</span>
+            </div>
+          )}
+        </div>
+        <div className="text-xs text-muted">{mine.length} open</div>
+      </div>
+      <div className="divide-y divide-border">
+        {mine.map((b) => {
+          const names = roundSideLabels(b.targetBps);
+          const up = BigInt(b.up), down = BigInt(b.down);
+          const side: "UP" | "DOWN" = up >= down ? "UP" : "DOWN";
+          const stake = up + down;
+          const start = b.startPrice ? feedToNumber(b.startPrice, dec) : null;
+          const goal = start !== null && b.targetBps ? targetPrice(start, b.targetBps) : null;
+          const winningSide = start === null || nowPx === null ? null
+            : b.targetBps === 0 ? (nowPx > start ? "UP" : nowPx < start ? "DOWN" : null)
+            : ((b.targetBps > 0 ? nowPx >= goal! : nowPx <= goal!) ? "UP" : "DOWN");
+          const m = payoutMultiplier(side, BigInt(b.upPool), BigInt(b.downPool), b.feeBps);
+          const phase = b.outcome !== "NONE" ? "final" : now + cutoff < b.lockTime ? "betting" : now <= b.closeTime ? "live" : "settling";
+          return (
+            <div key={b.roundId} className="space-y-1 py-2 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="font-medium">{label(b.duration)}</span>{" "}
+                  {b.targetBps ? <span className="text-muted">{targetLabel(b.targetBps)} </span> : null}
+                  <span className={side === "UP" ? "text-up" : "text-down"}>{side === "UP" ? names.up : names.down}</span>{" "}
+                  <span className="tabular">{fmtUsdc(stake)}</span>
+                </div>
+                <div className="text-xs text-muted">
+                  {phase === "betting" && <>Locks in <Countdown to={b.lockTime} /></>}
+                  {phase === "live" && <>Ends in <Countdown to={b.closeTime} /></>}
+                  {phase === "settling" && "Settling…"}
+                  {phase === "final" && (b.outcome === "REFUND" || b.outcome === "INVALID" ? "Refund" : "Won")}
+                </div>
+              </div>
+              {phase === "live" && (
+                <div className="flex flex-wrap justify-between gap-x-3 text-xs">
+                  <span className="text-muted">Start {start !== null ? fmtUsd(start) : "—"}{goal !== null ? ` → target ${fmtUsd(goal)}` : ""} · now {nowPx !== null ? fmtUsd(nowPx) : "—"}</span>
+                  {winningSide && <span className={winningSide === side ? "text-up" : "text-down"}>{winningSide === side ? "Winning" : "Losing"} right now</span>}
+                </div>
+              )}
+              {(phase === "betting" || phase === "live") && (
+                <div className="text-xs text-muted">If {side === "UP" ? names.up : names.down} wins: about {m === null ? "a refund (no one on the other side yet)" : `${fmtUsdc((stake * BigInt(Math.round(m * 1e6))) / 1_000_000n)} (${mult(m)})`}</div>
+              )}
+              {phase === "final" && b.payout && (
+                <Button size="sm" className="w-full" disabled={tx.busy} onClick={() =>
+                  tx.send({ address: data.config!.address, abi: stocMoonRoundsAbi, functionName: "claim", args: [[BigInt(b.roundId)]] })}>
+                  Claim {fmtUsdc(BigInt(b.payout))}
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <TxStatusLine tx={tx} labels={{ success: "Claimed." }} />
+      <p className="text-[11px] text-muted">New bets show up here within a few seconds of confirming.</p>
     </div>
   );
 }

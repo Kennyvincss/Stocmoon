@@ -31,16 +31,16 @@ export function targetPrice(lockPrice: number, targetBps: number): number {
 
 /** Deployed StocMoonRounds per chain (NEXT_PUBLIC_ROUNDS_ADDRESS / ROUNDS_ADDRESS override it). */
 export const ROUNDS_ADDRESSES: Record<number, Address | undefined> = {
-  84532: "0x45b41a49946B302E1012706C55385f4fa9B78178",
+  84532: "0x099D6b6dDe8de71EDd788d0864c5c76CfB73b7bD",
 };
 /** Earlier rounds contracts on each chain: no new bets, but their rounds are still settled and claimable. */
 export const ROUNDS_LEGACY_ADDRESSES: Record<number, Address[] | undefined> = {
-  // first deployment (2 Dec 2026): back-to-back rounds without a betting window
-  84532: ["0x88a74376E9948e23cb02572a9cEC396d99F73044"],
+  // 2 Dec 2026: back-to-back rounds without a betting window; then a 60s-window version (no bets placed)
+  84532: ["0x88a74376E9948e23cb02572a9cEC396d99F73044", "0x45b41a49946B302E1012706C55385f4fa9B78178"],
 };
 /** Block the rounds contract was deployed in (indexing starts there). */
 export const ROUNDS_DEPLOY_BLOCKS: Record<number, number | undefined> = {
-  84532: 66386627,
+  84532: 66395672,
 };
 
 export const ROUND_OUTCOMES = ["NONE", "UP", "DOWN", "REFUND", "INVALID"] as const;

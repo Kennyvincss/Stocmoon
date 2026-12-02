@@ -84,7 +84,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh">
       {/* desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-56 flex-col border-r border-border bg-bg/80 px-3 py-5 backdrop-blur-xl lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-56 flex-col border-r border-border bg-black/40 px-3 py-5 backdrop-blur-xl lg:flex">
         <Link href="/" className="px-2"><Logo /></Link>
         <div className="mt-8 px-2.5 text-[10px] font-medium uppercase tracking-[0.12em] text-muted/70">Overview</div>
         <nav className="mt-2 flex flex-col gap-1">
@@ -106,7 +106,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="lg:pl-56">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-bg/70 px-4 backdrop-blur-xl md:px-8">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-black/30 px-4 backdrop-blur-xl md:px-8">
           <Link href="/" className="lg:hidden"><Logo withText={false} /></Link>
           <Link href="/markets" className="group hidden items-center gap-2 text-[13px] text-text/90 hover:text-text md:flex">
             <span className="inline-flex items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 text-[11px] font-medium text-accent-fg">

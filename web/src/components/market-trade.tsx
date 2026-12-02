@@ -153,7 +153,7 @@ export function MarketTrade({ market, currentPrice, defaultSide = "yes" }: Marke
       {/* details */}
       <dl className="space-y-2 text-sm">
         {entry !== null && market.kind === "UP_DOWN" && (
-          <Row label="Entry reference price" value={fmtUsd(entry)} hint="Opening Chainlink reference price recorded onchain at market creation" />
+          <Row label="Entry reference price" value={fmtUsd(entry)} hint="Opening price recorded onchain when the market was created" />
         )}
         {currentPrice !== undefined && currentPrice !== null && <Row label="Current reference price" value={fmtUsd(currentPrice)} />}
         <Row label="Estimated shares" value={shares > 0n && quoteMatchesInput ? usdcToNumber(shares).toFixed(2) : "—"} />
@@ -193,7 +193,7 @@ export function MarketTrade({ market, currentPrice, defaultSide = "yes" }: Marke
       <p className="flex items-start gap-1.5 text-xs leading-relaxed text-muted">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>
-          Settles on the Chainlink reference price in effect at close. Equal price = push (0.50 per share). Implied
+          Settles on the price recorded onchain at close. Equal price = push (0.50 per share). Implied
           odds ({Math.round(pSide * 100)}%) are AMM prices, not predictions. <Link href={`/m/${market.id}`} className="underline">Full rules</Link>
         </span>
       </p>

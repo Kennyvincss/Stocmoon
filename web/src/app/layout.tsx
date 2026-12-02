@@ -9,7 +9,7 @@ import { publicEnv } from "@/lib/public-env";
 export const metadata: Metadata = {
   metadataBase: new URL(publicEnv.appUrl),
   title: { default: "StocMoon — programmable stock markets on Base", template: "%s · StocMoon" },
-  description: "Predict whether tokenized stocks go UP or DOWN. USDC-settled prediction markets on Base, priced by an onchain AMM and settled on Chainlink reference prices.",
+  description: "Predict whether tokenized stocks go UP or DOWN in 5-minute to 30-day rounds, 24/7. USDC-settled on Base.",
   openGraph: { title: "StocMoon", description: "Programmable stock markets on Base", images: ["/api/og/market/0"] },
 };
 

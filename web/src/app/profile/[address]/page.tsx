@@ -28,7 +28,7 @@ export default function ProfilePage({ params }: { params: Promise<{ address: str
         </div>
       </div>
       {user.isLoading ? <Skeleton className="h-28" /> : !user.data?.available ? (
-        <EmptyState title="Stats unavailable" body="Verified stats are computed by the indexer, which isn't configured on this deployment." />
+        <EmptyState title="Stats unavailable" body="Stats aren't available right now. Please check back later." />
       ) : (
         <Card><CardContent className="grid grid-cols-2 gap-5 sm:grid-cols-5">
           <Stat label="Markets" value={s?.markets ?? 0} />

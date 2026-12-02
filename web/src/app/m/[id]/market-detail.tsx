@@ -62,7 +62,7 @@ export function MarketDetail({ id }: { id: number }) {
                 sub={ret(m.openPriceB, m.closePriceB) !== null ? `${(ret(m.openPriceB, m.closePriceB)! * 100).toFixed(2)}%` : undefined} />}
               <Stat label="Total locked" value={fmtUsdc(m.collateral)} />
               <Stat label="Pool depth" value={`${fmtShares(m.poolYes)} / ${fmtShares(m.poolNo)}`} sub={`${labels.yes} / ${labels.no} shares in AMM`} />
-              <Stat label="Participants" value={participants ?? "—"} sub={participants === null ? "needs indexer" : undefined} />
+              <Stat label="Participants" value={participants ?? "—"} sub={undefined} />
               <Stat label="Outcome" value={m.outcome === "NONE" ? "Pending" : m.outcome === "YES" ? labels.yes : m.outcome === "NO" ? labels.no : m.outcome} />
             </div>
           </CardContent></Card>
@@ -85,9 +85,9 @@ export function MarketDetail({ id }: { id: number }) {
               ) : (
                 <ol className="list-decimal space-y-1.5 pl-5">
                   {a?.intraday ? (
-                    <li>Settlement price: the mark price of {a.symbol}&apos;s Hyperliquid stock perpetual (xyz venue, trades 24/7 including nights and weekends) × the token multiplier, published onchain about every 30 seconds by the StocMoon operator. Outside US exchange hours this is where the stock trades on Hyperliquid, not an exchange quote. <b>Testnet trust assumption</b>: the operator is the price source for these markets (mainnet would use an oracle such as Pyth or Chainlink Data Streams).</li>
+                    <li>Settlement price: {a.symbol}&apos;s 24/7 market price × the token multiplier, recorded onchain.</li>
                   ) : (
-                    <li>Reference price: Chainlink tokenized-equity feed ({m.kind === "BATTLE" ? "both assets" : a?.symbol}), price per token including the issuer multiplier.</li>
+                    <li>Settlement price: the reference price of {m.kind === "BATTLE" ? "both stocks" : a?.symbol} per token, recorded onchain.</li>
                   )}
                   <li>Opening price recorded onchain at creation ({fmtDateTime(m.openTime)}).</li>
                   <li>Closing price = the feed round in effect at {fmtDateTime(m.closeTime)}, proved by round ids and verified by the contract. It must be no older than {fmtDuration(m.maxStaleness)}.</li>
@@ -110,7 +110,7 @@ export function MarketDetail({ id }: { id: number }) {
           <Card>
             <CardHeader><CardTitle>Activity</CardTitle></CardHeader>
             <CardContent>
-              {activity.length === 0 ? <p className="text-sm text-muted">{participants === null ? "Activity history needs the indexer (DATABASE_URL)." : "No activity yet."}</p> : (
+              {activity.length === 0 ? <p className="text-sm text-muted">{participants === null ? "Activity history isn't available right now." : "No activity yet."}</p> : (
                 <ul className="divide-y divide-border text-sm">
                   {activity.map((e) => (
                     <li key={`${e.tx_hash}-${e.event_name}-${e.account}`} className="flex items-center justify-between gap-3 py-2">

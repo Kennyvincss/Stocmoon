@@ -204,7 +204,7 @@ function NextRound({ stock, data, slot, duration, target }: { stock: StockView; 
   const min = big(cfg.minBet), max = big(cfg.maxBet);
   const reason = useMemo(() => {
     if (!open) return cfg.paused ? "Betting is paused" : "Betting closed for this round — the next window opens after it";
-    if (data.tradable === false) return "Price feed not updating — betting paused";
+    if (data.tradable === false) return "Betting paused for a moment — prices updating";
     if (!units || units <= 0n) return "Enter an amount";
     if (units < min) return `Minimum bet ${fmtUsdc(min)}`;
     if (max > 0n && units > max) return `Maximum bet ${fmtUsdc(max)}`;
@@ -230,10 +230,7 @@ function NextRound({ stock, data, slot, duration, target }: { stock: StockView; 
         </div>
       )}
       {data.tradable === false && (
-        <Notice>
-          The 24/7 price for {sym} hasn&apos;t updated for a while, so the contract isn&apos;t accepting bets (it never
-          lets you bet on a stale price). Betting reopens automatically as soon as the price feed is updating again.
-        </Notice>
+        <Notice>Betting on {sym} is paused for a moment while prices update. It reopens automatically.</Notice>
       )}
       <Pools up={up} down={down} feeBps={cfg.feeBps} target={target} extraSide={side} extra={units ?? 0n} />
       <div className="grid grid-cols-2 gap-2">

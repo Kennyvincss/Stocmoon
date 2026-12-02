@@ -34,7 +34,7 @@ export async function POST(req: Request) {
   const limited = await rateLimit("profile-post", 10);
   if (limited) return limited;
   const sql = db();
-  if (!sql) return bad("Profiles need the database (DATABASE_URL) to be configured", 503);
+  if (!sql) return bad("Profiles are temporarily unavailable", 503);
   await withSchema();
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return bad(parsed.error.issues[0]?.message ?? "Invalid request");

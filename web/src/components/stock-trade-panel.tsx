@@ -34,8 +34,8 @@ export function StockTradePanel({ stock, markets }: { stock: StockView; markets:
   if (!contractsConfigured) {
     return (
       <Card><CardContent className="space-y-3">
-        <div className="font-medium">Trading not configured</div>
-        <p className="text-sm text-muted">This deployment has no StocMoon market contracts configured (NEXT_PUBLIC_MARKETS_ADDRESS etc.). Stock data above is live; trading is disabled rather than simulated.</p>
+        <div className="font-medium">Trading temporarily unavailable</div>
+        <p className="text-sm text-muted">Please check back shortly.</p>
       </CardContent></Card>
     );
   }
@@ -76,7 +76,7 @@ export function StockTradePanel({ stock, markets }: { stock: StockView; markets:
         ) : selected ? (
           <NoMarket stock={stock} duration={selected} openCreation={cfg.data?.openCreation ?? false} minLiquidity={cfg.data?.minInitialLiquidity ?? "0"} />
         ) : (
-          <Notice tone="neutral">No market durations are enabled on this deployment.</Notice>
+          <Notice tone="neutral">No rounds are available right now.</Notice>
         )}
       </CardContent>
     </Card>

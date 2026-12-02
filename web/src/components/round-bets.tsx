@@ -46,7 +46,7 @@ export function RoundBets({ address }: { address: `0x${string}` }) {
       </CardHeader>
       <CardContent className="space-y-2">
         <TxStatusLine tx={tx} labels={{ success: "Claimed." }} />
-        {q.data && !q.data.available && <p className="text-sm text-muted">Bet history needs the database; claims still work from each stock page.</p>}
+        {q.data && !q.data.available && <p className="text-sm text-muted">Bet history isn&apos;t available right now; you can still claim from each stock page.</p>}
         <div className="divide-y divide-border">
           {bets.map((b) => {
             const stake = BigInt(b.up) + BigInt(b.down);

@@ -19,6 +19,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
   try {
     return json(await stockRounds(getAddress(token), d, target));
   } catch (e) {
-    return json({ available: false, reason: `Chain read failed: ${(e as Error).message.slice(0, 160)}` }, { status: 502 });
+    console.error("[rounds]", (e as Error).message.slice(0, 300));
+    return json({ available: false, reason: "Rounds are temporarily unavailable. Please try again shortly." }, { status: 502 });
   }
 }

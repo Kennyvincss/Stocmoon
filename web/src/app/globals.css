@@ -2,41 +2,45 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Design tokens. Neutral, high-contrast financial UI; UP/DOWN are the only saturated colors. */
+/* Design tokens: deep navy/violet surfaces with a violet accent; UP/DOWN stay green/red. Dark is the default. */
 :root {
-  --bg: #f7f7f5;
+  --bg: #f6f5fd;
   --surface: #ffffff;
-  --surface-2: #f0f0ed;
-  --border: #e4e4e0;
-  --text: #111113;
-  --muted: #6b6f76;
+  --surface-2: #f0eefc;
+  --border: #e4e1f5;
+  --text: #15132b;
+  --muted: #6b6890;
   --up: #0e9f6e;
   --up-soft: #e3f6ee;
   --down: #e0464e;
   --down-soft: #fde8e9;
-  --accent: #111113;
+  --accent: #6d28d9;
   --accent-fg: #ffffff;
+  --accent-soft: rgba(109, 40, 217, 0.1);
   --warn: #b7791f;
   --warn-soft: #fdf3e1;
-  --ring: #a1a1aa;
+  --ring: #8b5cf6;
+  --glow: rgba(124, 58, 237, 0.12);
 }
 
 .dark {
-  --bg: #0a0a0b;
-  --surface: #121214;
-  --surface-2: #1a1a1d;
-  --border: #26262a;
-  --text: #f4f4f2;
-  --muted: #8b8d93;
+  --bg: #08071a;
+  --surface: #100f27;
+  --surface-2: #19173a;
+  --border: #262352;
+  --text: #f3f1ff;
+  --muted: #8f8cb4;
   --up: #2fd08a;
-  --up-soft: #0f2a1f;
-  --down: #ff5c63;
-  --down-soft: #2e1416;
-  --accent: #f4f4f2;
-  --accent-fg: #0a0a0b;
+  --up-soft: #0f2a24;
+  --down: #ff5c74;
+  --down-soft: #2e1424;
+  --accent: #7c3aed;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(124, 58, 237, 0.18);
   --warn: #f0b552;
   --warn-soft: #2a2010;
-  --ring: #52525b;
+  --ring: #8b5cf6;
+  --glow: rgba(124, 58, 237, 0.28);
 }
 
 @theme inline {
@@ -52,6 +56,7 @@
   --color-down-soft: var(--down-soft);
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
   --color-ring: var(--ring);
@@ -68,8 +73,46 @@ html {
 }
 
 body {
-  background: var(--bg);
+  background:
+    radial-gradient(60rem 30rem at 85% -10%, var(--glow), transparent 60%),
+    radial-gradient(40rem 25rem at 0% 110%, var(--glow), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
   min-height: 100dvh;
+}
+
+/* glassy panels: a hairline top highlight over the surface */
+.panel {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 30px -18px rgba(8, 7, 26, 0.45);
+  backdrop-filter: blur(10px);
+}
+
+/* two-tone headline */
+.text-gradient {
+  background: linear-gradient(90deg, #a78bfa, #7c3aed 55%, #c4b5fd);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* glowing orb on the landing hero */
+.orb {
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.55), transparent 18%),
+    radial-gradient(circle at 70% 75%, rgba(76, 29, 149, 0.9), transparent 55%),
+    radial-gradient(circle at 50% 50%, #8b5cf6, #4c1d95 70%, #1e1047);
+  box-shadow: 0 0 80px 10px rgba(124, 58, 237, 0.45), inset -18px -24px 60px rgba(10, 6, 40, 0.65), inset 10px 12px 40px rgba(196, 181, 253, 0.25);
+}
+.orb-base {
+  background: radial-gradient(ellipse at center, rgba(124, 58, 237, 0.55), transparent 70%);
+  filter: blur(6px);
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
 }
 
 .tabular {

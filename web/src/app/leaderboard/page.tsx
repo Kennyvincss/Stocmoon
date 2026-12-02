@@ -43,7 +43,7 @@ export default function LeaderboardPage() {
       ) : q.data.rows.length === 0 ? (
         <EmptyState title="No ranked traders yet" body="Traders appear once they meet the minimums in resolved markets for this period." />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+        <div className="panel overflow-hidden rounded-2xl">
           <table className="w-full text-sm">
             <thead className="text-xs text-muted">
               <tr className="border-b border-border">

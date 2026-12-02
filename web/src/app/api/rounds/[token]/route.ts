@@ -17,7 +17,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
   if (!Number.isInteger(target) || Math.abs(target) > 5000) return bad("Invalid target");
   void ensureIndexed();
   try {
-    return json(await stockRounds(getAddress(token), d, target));
+    const data = await stockRounds(getAddress(token), d, target);
+    // feed contract addresses are internal plumbing; the page doesn't need them
+    return json(JSON.parse(JSON.stringify(data, (k, v) => (k === "feed" ? undefined : v))));
   } catch (e) {
     console.error("[rounds]", (e as Error).message.slice(0, 300));
     return json({ available: false, reason: "Rounds are temporarily unavailable. Please try again shortly." }, { status: 502 });

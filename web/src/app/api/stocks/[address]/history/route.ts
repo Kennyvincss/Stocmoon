@@ -78,7 +78,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ address: string
     Object.entries(RANGES).map(([k, secs]) => [k, earliest !== null && earliest <= Math.floor(Date.now() / 1000) - secs * 0.5]),
   );
   return json({
-    range, source: r.value.source, stale: r.stale, earliest, available,
+    // where the points came from stays server-side; "history" just says there is data
+    range, source: r.value.points.length ? "history" : "none", stale: r.stale, earliest, available,
     points: all.filter((p) => p.time >= since),
   }, { maxAge: 30 });
 }

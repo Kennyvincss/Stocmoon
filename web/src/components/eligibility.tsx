@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useAccount, useSignMessage } from "wagmi";
+import { useAccount, useDisconnect, useSignMessage } from "wagmi";
+import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck } from "lucide-react";
 import { ELIGIBILITY_MESSAGE } from "@stocmoon/core";
@@ -38,6 +39,9 @@ export function EligibilityGate({ compact = false }: { compact?: boolean }) {
   const { address } = useAccount();
   const access = useTradingAccess();
   const { signMessageAsync } = useSignMessage();
+  const { disconnectAsync } = useDisconnect();
+  const { openConnectModal } = useConnectModal();
+  const [unauthorized, setUnauthorized] = useState(false);
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +58,7 @@ export function EligibilityGate({ compact = false }: { compact?: boolean }) {
     if (!address) return;
     setBusy(true);
     setError(null);
+    setUnauthorized(false);
     try {
       const nonce = crypto.randomUUID();
       const issuedAt = new Date().toISOString();
@@ -68,7 +73,8 @@ export function EligibilityGate({ compact = false }: { compact?: boolean }) {
       localStorage.setItem(LOCAL_KEY(address), "1");
       await qc.invalidateQueries({ queryKey: ["eligibility"] });
     } catch (e) {
-      setError((e as Error).message.includes("rejected") ? "Signature rejected" : (e as Error).message);
+      if (isUnauthorized(e)) setUnauthorized(true);
+      else setError((e as Error).message.includes("rejected") ? "Signature rejected" : (e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -84,6 +90,25 @@ export function EligibilityGate({ compact = false }: { compact?: boolean }) {
       </div>
       <Button onClick={attest} disabled={busy} size="sm" className="w-full">{busy ? "Waiting for signature…" : "Confirm eligibility"}</Button>
       {error && <div className="text-xs text-down">{error}</div>}
+      {unauthorized && (
+        <div className="space-y-2 text-xs">
+          <p className="text-down">
+            Your wallet hasn&apos;t connected account {address.slice(0, 6)}…{address.slice(-4)} to StocMoon — usually because you
+            switched accounts in MetaMask. Reconnect and pick the account you want to trade with.
+          </p>
+          <Button size="sm" variant="outline" className="w-full" onClick={async () => {
+            await disconnectAsync().catch(() => {});
+            setUnauthorized(false);
+            openConnectModal?.();
+          }}>Reconnect wallet</Button>
+        </div>
+      )}
     </div>
   );
+}
+
+/** EIP-1193 4100: the wallet hasn't authorized this account/method for the site (e.g. after switching accounts). */
+export function isUnauthorized(e: unknown): boolean {
+  const err = e as { code?: number; cause?: { code?: number }; message?: string };
+  return err?.code === 4100 || err?.cause?.code === 4100 || /not been authorized by the user/i.test(err?.message ?? "");
 }

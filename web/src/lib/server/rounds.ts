@@ -149,6 +149,16 @@ export interface UserRoundBet {
   feeBps: number;
 }
 
+/**
+ * Unix time the current rounds contract was deployed: bets on earlier rounds contracts (claimable from the portfolio's
+ * "previous rounds contract" box) are left out of these lists.
+ */
+async function currentContractSince(): Promise<number> {
+  if (!publicEnv.roundsDeployBlock) return 0;
+  return (await cached("rounds:deployedAt", 86_400_000, async () =>
+    Number((await chainClient().getBlock({ blockNumber: BigInt(publicEnv.roundsDeployBlock) })).timestamp))).value;
+}
+
 /** A wallet's bets from the indexed rounds tables (newest first). */
 export async function userRoundBets(account: Address): Promise<{ available: boolean; bets: UserRoundBet[] }> {
   const sql = db();
@@ -163,6 +173,7 @@ export async function userRoundBets(account: Address): Promise<{ available: bool
       exists (select 1 from round_claims c where c.chain_id = r.chain_id and c.round_id = r.round_id and c.account = ${account.toLowerCase()}) as claimed
     from round_bets b join rounds r on r.chain_id = b.chain_id and r.round_id = b.round_id
     where b.chain_id = ${publicEnv.chainId} and b.account = ${account.toLowerCase()}
+      and r.lock_time >= to_timestamp(${await currentContractSince()})
     group by r.chain_id, r.round_id order by r.lock_time desc limit 200`;
   const stocks = await getStocks().catch(() => null);
   const byPseudo = new Map((stocks?.stocks ?? []).map((s) => [intradayAssetId(s.address).toLowerCase(), s]));

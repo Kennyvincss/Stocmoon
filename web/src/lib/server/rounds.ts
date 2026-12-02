@@ -82,12 +82,12 @@ export async function roundsConfig(): Promise<RoundsConfig | null> {
  */
 export async function stockRounds(token: Address, duration?: number, target = 0): Promise<StockRounds> {
   const cfg = await roundsConfig();
-  if (!cfg) return { available: false, reason: "Rounds are not deployed on this network yet." };
+  if (!cfg) return { available: false, reason: "Rounds aren't available right now." };
   const asset = intradayAssetId(token);
   const c = chainClient();
   return (await cached(`rounds:stock:${asset}:${duration ?? 0}:${target}`, 2_500, async (): Promise<StockRounds> => {
     const info = await c.readContract({ address: publicEnv.oracle!, abi: oracleAdapterAbi, functionName: "getAsset", args: [asset] });
-    if (!info.feed || /^0x0{40}$/i.test(info.feed)) return { available: false, reason: "No 24/7 price feed for this stock yet." };
+    if (!info.feed || /^0x0{40}$/i.test(info.feed)) return { available: false, reason: "Rounds aren't available for this stock yet." };
     const now = Number((await c.getBlock()).timestamp);
     const slots = ROUND_DURATIONS.map((d) => {
       const cyc = roundCycle(now, d, cfg.bettingWindow, cfg.betCutoff);

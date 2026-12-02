@@ -28,7 +28,7 @@ export default function BattlesPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Stock Battles</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">
           Two stocks, one winner: the one with the higher <b>percentage</b> return, (close − open) / open, by the deadline.
-          Settled onchain on both stocks&apos; Chainlink reference prices. Equal returns = push.
+          Settled onchain on both stocks&apos; prices. Equal returns = push.
         </p>
       </div>
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
@@ -42,7 +42,7 @@ export default function BattlesPage() {
           </Tabs>
           {q.isLoading ? <div className="grid gap-3 sm:grid-cols-2">{[0, 1].map((i) => <Skeleton key={i} className="h-36" />)}</div>
             : list.length ? <div className="grid gap-3 sm:grid-cols-2">{list.map((m) => <MarketCard key={m.id} market={m} />)}</div>
-              : <EmptyState title={tab === "live" ? "No live battles" : "Nothing here yet"} body={tab === "live" ? "Start one with the form, or check back when the keeper opens the next round." : undefined} />}
+              : <EmptyState title={tab === "live" ? "No live battles" : "Nothing here yet"} body={tab === "live" ? "Check back soon for the next battle." : undefined} />}
         </div>
         <CreateBattle />
       </div>
@@ -72,7 +72,7 @@ function CreateBattle() {
   if (!cfg.data?.configured) return null;
   if (!cfg.data.openCreation) {
     return (
-      <Card><CardContent className="text-sm text-muted">Battles are opened by the StocMoon keeper on this deployment (open creation is disabled).</CardContent></Card>
+      <Card><CardContent className="text-sm text-muted">New battles open automatically.</CardContent></Card>
     );
   }
   const select = "h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm";

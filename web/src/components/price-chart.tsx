@@ -95,7 +95,7 @@ export function PriceChart({ address, openPrice }: { address: string; openPrice?
           })}
         </div>
         <span className="hidden text-[11px] text-muted sm:block">
-          {q.data?.source?.includes("chainlink") ? "Chainlink reference price" : q.data?.source === "nav-snapshots" ? "Recorded API NAV" : ""}
+          {q.data?.source ? "Price history" : ""}
         </span>
       </div>
     </div>

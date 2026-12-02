@@ -9,11 +9,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MarketCard, StockRow } from "@/components/cards";
 import { EmptyState, StaleBanner } from "@/components/common";
-import { sessionAt, SESSION_LABELS } from "@stocmoon/core";
+import { sessionAt } from "@stocmoon/core";
+
+const US_MARKET: Record<string, string> = { "pre-market": "pre-market", regular: "open", "post-market": "after-hours", overnight: "closed", closed: "closed" };
 import { useNow } from "@/hooks/useNow";
 
 const STEPS = [
-  { n: "1", t: "Pick a stock", d: "Real Coinbase tokenized stocks on Base, with Chainlink reference prices." },
+  { n: "1", t: "Pick a stock", d: "Real Coinbase tokenized stocks on Base." },
   { n: "2", t: "Call UP or DOWN", d: "Choose an amount and a duration. Shares are priced by an onchain AMM." },
   { n: "3", t: "Settle & claim", d: "At close the contract reads the reference price. Winning shares pay 1 USDC." },
 ];
@@ -34,8 +36,8 @@ export default function Home() {
             Stocks, <span className="text-up">up</span> or <span className="text-down">down</span>.
           </h1>
           <p className="mt-4 max-w-xl text-base text-muted md:text-lg">
-            Prediction markets on tokenized stocks. Pick a side, pick a duration, settle onchain against Chainlink reference
-            prices. USDC in, USDC out — on Base.
+            Prediction rounds on tokenized stocks. Pick a side, pick a duration from 5 minutes to 30 days, 24/7. USDC in, USDC
+            out — settled onchain, on Base.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Button asChild size="lg"><Link href="/markets">Explore markets <ArrowRight className="h-4 w-4" /></Link></Button>
@@ -45,8 +47,8 @@ export default function Home() {
         <Card>
           <CardContent className="space-y-3">
             <div className="flex items-center gap-2 text-sm">
-              <span className={`h-2 w-2 rounded-full ${session === "closed" ? "bg-warn" : "bg-up"}`} />
-              <span className="text-muted">{SESSION_LABELS[session]}</span>
+              <span className="h-2 w-2 rounded-full bg-up" />
+              <span className="text-muted">Rounds open 24/7 · US market {US_MARKET[session] ?? "closed"}</span>
             </div>
             <div className="grid grid-cols-3 gap-3 text-center">
               <div><div className="tabular text-2xl font-semibold">{stocks.data ? stocks.data.stocks.length : "—"}</div><div className="text-xs text-muted">Tokenized stocks</div></div>
@@ -81,7 +83,7 @@ export default function Home() {
             <div className="grid gap-3 sm:grid-cols-2">{markets.data.markets.slice(0, 6).map((m) => <MarketCard key={m.id} market={m} />)}</div>
           ) : (
             <EmptyState title="No open markets right now"
-              body={markets.data?.error ? "Market contracts are not reachable on this deployment." : "Markets open automatically while the reference feeds are live (Sun 8pm – Fri 8pm ET)."} />
+              body={markets.data?.error ? "Markets are temporarily unavailable. Please try again shortly." : "Pick a stock to bet on its next round."} />
           )}
         </div>
         <Card>

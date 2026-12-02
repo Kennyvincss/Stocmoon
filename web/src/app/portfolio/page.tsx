@@ -66,7 +66,7 @@ export default function PortfolioPage() {
         <Stat label="Available USDC" value={bal.data !== undefined ? fmtUsdc(bal.data) : "…"} />
         <Stat label="Open positions (est.)" value={d ? fmtUsdc(d.totals.estimatedOpenValue) : "…"} sub="at AMM mid price" />
         <Stat label="Claimable" value={d ? fmtUsdc(d.totals.claimable) : "…"} />
-        <Stat label="Realised P&L" value={d?.realizedPnl != null ? fmtUsdc(d.realizedPnl, { signed: true }) : "—"} sub={d?.realizedPnl == null ? "needs indexer" : "verified from events"} />
+        <Stat label="Realised P&L" value={d?.realizedPnl != null ? fmtUsdc(d.realizedPnl, { signed: true }) : "—"} sub={d?.realizedPnl == null ? "not available yet" : "verified from onchain events"} />
       </CardContent></Card>
 
       <LegacyRoundClaims address={address} />
@@ -197,7 +197,7 @@ function EditProfile({ current, disabled }: { current: { username: string | null
   }
   return (
     <Dialog>
-      <DialogTrigger asChild><Button variant="outline" size="sm" disabled={disabled} title={disabled ? "Profiles need the database" : undefined}>Edit profile</Button></DialogTrigger>
+      <DialogTrigger asChild><Button variant="outline" size="sm" disabled={disabled} title={disabled ? "Profiles are temporarily unavailable" : undefined}>Edit profile</Button></DialogTrigger>
       <DialogContent title="Edit profile">
         <div className="space-y-3">
           <label className="block text-sm"><span className="text-muted">Username</span>

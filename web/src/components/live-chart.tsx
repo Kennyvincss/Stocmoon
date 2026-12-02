@@ -39,7 +39,7 @@ const css = (n: string) => getComputedStyle(document.documentElement).getPropert
 const tickBuffers = new Map<string, { t: number; p: number }[]>();
 const MAX_TICKS = 5_000;
 
-/** Live price polled every second (display only; settlement uses the onchain Chainlink reference). */
+/** Live price polled every second. */
 export function useLivePrice(address: string) {
   const key = address.toLowerCase();
   return useQuery({
@@ -144,9 +144,6 @@ export function LiveChart({
   const price = d?.price ?? null;
   const base = entry ?? candles[0]?.open ?? null;
   const change = price !== null && base ? price - base : null;
-  const age = d?.time ? Math.floor(now / 1000) - d.time : null;
-  const isLive = d?.source !== undefined && d.source !== "reference" && age !== null && age < 120;
-  const provider = d?.source === "hyperliquid" ? "Hyperliquid" : d?.source === "alpaca" ? "Alpaca IEX" : "Pyth";
 
   return (
     <div className="space-y-4">
@@ -183,11 +180,6 @@ export function LiveChart({
           <div className="absolute inset-0 flex items-center justify-center text-sm text-muted">Waiting for price data…</div>
         )}
       </div>
-      <p className="text-[11px] leading-relaxed text-muted">
-        {d && d.source !== "reference"
-          ? `Live price: ${provider} share price × the token's multiplier.${d?.source === "hyperliquid" ? " Rounds and short markets settle on this 24/7 price, published onchain about every 30s." : " Display only — markets settle on the price recorded onchain."}`
-          : "Showing the Chainlink reference price, which updates on 0.5% moves or every 24h. Second-by-second movement appears once a live feed is configured."}
-      </p>
     </div>
   );
 }

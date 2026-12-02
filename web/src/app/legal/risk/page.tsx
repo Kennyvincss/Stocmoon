@@ -7,15 +7,13 @@ export default function Risk() {
   return (
     <LegalPage title="Risk Disclosure" updated="24 Nov 2026">
       <h2>Loss of funds</h2>
-      <p>Outcome shares on the losing side are worth zero at settlement. Early exits are priced by the AMM and may return much less than you paid.</p>
-      <h2>Reference prices are not trading prices</h2>
-      <p>Settlement uses Chainlink tokenized-equity reference values (underlying price × issuer multiplier). They can differ from prices on any exchange, are smoothed in overnight sessions, lag fast moves, and hold their last value on weekends, US market holidays and during corporate-action pauses.</p>
+      <p>If your side of a round loses, you lose your stake. Payouts depend on how much other people bet and are only final once the round starts.</p>
+      <h2>Settlement prices are not exchange prices</h2>
+      <p>Rounds settle on the stock&apos;s 24/7 market price (× the token&apos;s multiplier) recorded onchain. Outside US exchange hours this price can differ from the last exchange price and can move sharply when trading is thin.</p>
       <h2>Stale or unavailable data</h2>
-      <p>If no sufficiently fresh price can be proved for the close time, a market resolves as INVALID and every share redeems for 0.50 USDC, which may be less than you paid.</p>
-      <h2>Testnet price mirror</h2>
-      <p>On Base Sepolia, feeds are mirrored from Base mainnet by a relayer operated by StocMoon. A faulty relayer could publish wrong data; every mirrored round is auditable against mainnet.</p>
-      <h2>AMM and liquidity</h2>
-      <p>Liquidity providers take the opposite side of traders and can lose value; withdrawn liquidity may be returned partly as outcome shares. Thin liquidity means high price impact.</p>
+      <p>If a valid price can&apos;t be proven for a round&apos;s start or end, the round is voided and every stake is refunded — after a delay of up to a day.</p>
+      <h2>Older AMM markets</h2>
+      <p>Markets created before rounds launched use an automated market maker: liquidity providers take the opposite side of traders and can lose value, and early exits may return less than you paid.</p>
       <h2>Smart contracts</h2>
       <p>The contracts are tested but unaudited. Bugs could lead to loss of funds. Administrative roles (guardian, resolver, config) exist and are described on the How it works page.</p>
       <h2>Event markets</h2>

@@ -39,7 +39,7 @@ export default function LeaderboardPage() {
         </Tabs>
       </div>
       {q.isLoading ? <Skeleton className="h-96" /> : !q.data?.available ? (
-        <EmptyState title="Leaderboard unavailable" body="The leaderboard is computed from indexed onchain events. This deployment has no indexer database configured." />
+        <EmptyState title="Leaderboard unavailable" body="The leaderboard isn't available right now. Please check back later." />
       ) : q.data.rows.length === 0 ? (
         <EmptyState title="No ranked traders yet" body="Traders appear once they meet the minimums in resolved markets for this period." />
       ) : (

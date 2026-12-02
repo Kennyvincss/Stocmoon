@@ -3,15 +3,14 @@
 import { use } from "react";
 import Link from "next/link";
 import { ArrowLeft, ExternalLink } from "lucide-react";
-import { explorerAddress, sessionAt, SESSION_LABELS, PAUSE_FEATURE_LABELS } from "@stocmoon/core";
+import { explorerAddress, PAUSE_FEATURE_LABELS } from "@stocmoon/core";
 import { useStock } from "@/lib/api";
 import { publicEnv } from "@/lib/public-env";
-import { useNow } from "@/hooks/useNow";
 import { fmtAgo, fmtUsd } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { Change, EmptyState, StaleBanner, Stat, StockLogo } from "@/components/common";
+import { EmptyState, StaleBanner, Stat, StockLogo } from "@/components/common";
 import { LiveChart, useLivePrice } from "@/components/live-chart";
 import { LivePnl } from "@/components/live-pnl";
 import { StockTradePanel } from "@/components/stock-trade-panel";
@@ -21,7 +20,6 @@ export default function StockPage({ params }: { params: Promise<{ address: strin
   const { address } = use(params);
   const q = useStock(address);
   const live = useLivePrice(address);
-  const now = useNow(60_000);
 
   if (q.isLoading) {
     return <div className="grid gap-6 lg:grid-cols-[1fr_380px]"><Skeleton className="h-[480px]" /><Skeleton className="h-[560px]" /></div>;
@@ -31,9 +29,6 @@ export default function StockPage({ params }: { params: Promise<{ address: strin
       action={<Link href="/markets" className="text-sm underline">Back to markets</Link>} />;
   }
   const { stock, meta, markets } = q.data;
-  const price = stock.onchain.feedPrice ?? stock.navPrice;
-  const priceTime = stock.onchain.feedUpdatedAt ? stock.onchain.feedUpdatedAt : stock.navUpdatedAt;
-  const session = sessionAt(now);
   const others = markets.filter((m) => m.kind !== "UP_DOWN" || m.phase !== "trading");
   const openUpDown = markets.find((m) => m.kind === "UP_DOWN" && m.phase === "trading");
   const busiest = markets.filter((m) => m.kind === "UP_DOWN" && m.phase === "trading").sort((a, b) => Number(BigInt(b.collateral) - BigInt(a.collateral)))[0];
@@ -53,11 +48,6 @@ export default function StockPage({ params }: { params: Promise<{ address: strin
                 <h1 className="text-2xl font-semibold tracking-tight">{stock.name}</h1>
                 <Badge>{stock.symbol}</Badge>
                 {stock.tradable ? <Badge tone="up">Tradable</Badge> : <Badge tone="warn">Not tradable</Badge>}
-              </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted">
-                <span>Settlement reference <b className="tabular text-text">{fmtUsd(price)}</b></span>
-                <Change value={stock.change24h} />
-                <span>24h · updated {fmtAgo(priceTime ?? null)} · {SESSION_LABELS[session]}</span>
               </div>
             </div>
           </div>
@@ -91,19 +81,13 @@ export default function StockPage({ params }: { params: Promise<{ address: strin
                 <a href={explorerAddress(8453, stock.address) ?? "#"} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-muted hover:text-text">
                   Token contract (Base) <ExternalLink className="h-3 w-3" />
                 </a>
-                {stock.onchain.feed && (
-                  <a href={explorerAddress(publicEnv.chainId, stock.onchain.feed) ?? "#"} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-muted hover:text-text">
-                    Settlement feed <ExternalLink className="h-3 w-3" />
-                  </a>
-                )}
               </div>
               {stock.pausedFeatures.length > 0 && (
                 <p className="text-xs text-warn">Issuer-paused features: {stock.pausedFeatures.map((f) => PAUSE_FEATURE_LABELS[f] ?? f).join(", ")} (raw codes {stock.pausedFeatures.join(", ")}).</p>
               )}
               <p className="text-xs leading-relaxed text-muted">
-                The NAV/reference price is a Chainlink-computed value (underlying price × multiplier). It is not a bid, ask or
-                execution price. Holding a tokenized stock does not by itself confer shareholder rights such as voting. StocMoon
-                markets don&apos;t require holding the token — they settle in USDC on the reference price.
+                Holding a tokenized stock does not by itself confer shareholder rights such as voting. StocMoon rounds don&apos;t
+                require holding the token — they settle in USDC.
               </p>
             </CardContent>
           </Card>

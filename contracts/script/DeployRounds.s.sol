@@ -13,7 +13,8 @@ import {OracleAdapter} from "../src/OracleAdapter.sol";
 ///   forge script script/DeployRounds.s.sol --rpc-url base_sepolia --account deployer --broadcast --verify
 ///
 /// Defaults (change later with setConfig): fee 3% of the losing pool, betting closes 10s before lock, minimum bet
-/// 1 USDC, no maximum, rounds of 5m, 15m, 30m, 1H, 4H, 24H, 7D and 30D.
+/// 1 USDC, no maximum, rounds of 5m, 15m, 30m, 1H, 4H, 24H, 7D and 30D. Each round takes bets in the 60 seconds
+/// before it starts (env ROUNDS_BETTING_WINDOW; fixed per deployment) and none while it runs.
 contract DeployRounds is Script {
     function run() external returns (StocMoonRounds rounds) {
         string memory root = vm.projectRoot();
@@ -24,7 +25,7 @@ contract DeployRounds is Script {
 
         vm.startBroadcast();
         (, address admin,) = vm.readCallers();
-        rounds = new StocMoonRounds(usdc, oracle, eligibility, admin);
+        rounds = new StocMoonRounds(usdc, oracle, eligibility, admin, uint32(vm.envOr("ROUNDS_BETTING_WINDOW", uint256(60))));
         vm.stopBroadcast();
 
         console2.log("StocMoonRounds deployed at:", address(rounds));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bettingLockTime, liveLockTime, payoutMultiplier, roundIdOf, roundPayout, roundPhase, targetLabel, targetPrice } from "../src/rounds";
+import { bettingLockTime, payoutMultiplier, roundCycle, roundIdOf, roundPayout, roundPhase, targetLabel, targetPrice } from "../src/rounds";
 
 describe("rounds helpers", () => {
   it("matches the contract's round id encoding", () => {
@@ -10,10 +10,16 @@ describe("rounds helpers", () => {
     expect(roundIdOf(a, 300, 1_800_000_300n, -200)).toBe(0xcb49c59ed215bbd3e1b932deb8553be40cd23c24fae1ac3986c2b8f8f0c7fee2n);
   });
 
-  it("finds the betting and live rounds on the grid", () => {
-    expect(bettingLockTime(1_800_000_000, 300)).toBe(1_800_000_300);
-    expect(bettingLockTime(1_800_000_295, 300)).toBe(0); // inside the 10s cutoff
-    expect(liveLockTime(1_800_000_299, 300)).toBe(1_800_000_000);
+  it("follows the betting-window cycle like the contract", () => {
+    // 5m rounds: 360s cycles; betting for the round starting at T+60 is open from T to T+50
+    const T = 360 * 5_000_000;
+    expect(bettingLockTime(T, 300)).toBe(T + 60);
+    expect(bettingLockTime(T + 49, 300)).toBe(T + 60);
+    expect(bettingLockTime(T + 50, 300)).toBe(0); // inside the 10s cutoff
+    expect(roundCycle(T + 55, 300).phase).toBe("starting");
+    expect(roundCycle(T + 61, 300)).toMatchObject({ phase: "live", lockTime: T + 60, closeTime: T + 360, nextBettingOpensAt: T + 360 });
+    expect(bettingLockTime(T + 200, 300)).toBe(0); // no bets while the round runs
+    expect(bettingLockTime(T + 360, 300)).toBe(T + 420); // next window
     expect(roundPhase({ lockTime: 1000, closeTime: 1300, outcome: "NONE" }, 980)).toBe("betting");
     expect(roundPhase({ lockTime: 1000, closeTime: 1300, outcome: "NONE" }, 1100)).toBe("live");
     expect(roundPhase({ lockTime: 1000, closeTime: 1300, outcome: "NONE" }, 1301)).toBe("settling");

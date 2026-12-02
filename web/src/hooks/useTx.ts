@@ -14,10 +14,23 @@ export interface TxState {
   error?: string;
 }
 
+/** Plain-language explanations for contract errors users can run into. */
+const FRIENDLY: Record<string, string> = {
+  BettingClosed: "Too late: betting for this round closed before your bet could be confirmed. Nothing was taken — try the next round.",
+  BettingNotOpen: "Betting for that round hasn't opened yet. Wait for its betting window.",
+  NotTradable: "The live price isn't updating right now, so the contract isn't accepting bets. Try again in a minute.",
+  BetTooSmall: "The amount is below the minimum bet.",
+  BetTooLarge: "The amount is above the maximum bet.",
+  NotEligible: "This wallet hasn't confirmed eligibility yet.",
+  Paused: "Betting is paused right now.",
+  ERC20InsufficientAllowance: "USDC isn't approved for this amount yet — approve and try again.",
+  ERC20InsufficientBalance: "Not enough USDC in this wallet.",
+};
+
 function describe(e: unknown): string {
   if (e instanceof BaseError) {
     const revert = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
-    if (revert?.data?.errorName) return `Reverted: ${revert.data.errorName}`;
+    if (revert?.data?.errorName) return FRIENDLY[revert.data.errorName] ?? `Reverted: ${revert.data.errorName}`;
     if (/User rejected|denied/i.test(e.shortMessage)) return "Transaction rejected in wallet";
     if (/not been authorized by the user/i.test(e.message)) {
       return "Your wallet hasn't connected this account to StocMoon (did you switch accounts?). Disconnect and reconnect your wallet with the account you want to use.";

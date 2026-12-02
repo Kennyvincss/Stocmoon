@@ -31,7 +31,7 @@ contract RoundsTest is Test {
     address internal constant NVDA = address(0xA11CE0001);
 
     uint32 internal constant M5 = 5 minutes;
-    uint32 internal constant WINDOW = 60;
+    uint32 internal constant WINDOW = 180;
     uint256 internal constant USDC = 1e6;
     uint64 internal L; // lock time of the round under test
 

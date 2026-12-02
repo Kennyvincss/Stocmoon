@@ -50,8 +50,9 @@ export function PriceChart({ address, openPrice }: { address: string; openPrice?
   }, []);
 
   useEffect(() => {
-    const color = cssVar(up ? "--up" : "--down");
-    series.current?.applyOptions({ lineColor: color, topColor: `${color}33`, bottomColor: `${color}00` });
+    // purple area like the rest of the design; the up/down direction is shown by the % change next to the price
+    const color = cssVar("--lavender");
+    series.current?.applyOptions({ lineColor: color, topColor: `${color}66`, bottomColor: `${color}00` });
     chart.current?.applyOptions({ layout: { textColor: cssVar("--muted"), background: { type: ColorType.Solid, color: "transparent" } } });
   }, [up, theme]);
 

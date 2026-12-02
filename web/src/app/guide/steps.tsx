@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useAccount, useBalance, useReadContract } from "wagmi";
-import { ConnectButton } from "@rainbow-me/rainbowkit";
+import { WalletButton } from "@/components/wallet-button";
 import { erc20Abi, formatEther } from "viem";
 import { CheckCircle2, Circle, Copy, ExternalLink } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -66,7 +66,7 @@ export function GuideSteps() {
           create an account, then connect it here.
         </p>
         <div className="flex flex-wrap items-center gap-3">
-          <ConnectButton chainStatus="icon" showBalance={false} />
+          <WalletButton />
           {address && (
             <button onClick={() => { navigator.clipboard?.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 1500); }}
               className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs text-text hover:border-accent/50">

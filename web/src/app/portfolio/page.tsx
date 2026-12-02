@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useAccount, useReadContract, useSignMessage } from "wagmi";
-import { ConnectButton } from "@rainbow-me/rainbowkit";
+import { WalletButton } from "@/components/wallet-button";
 import { erc20Abi } from "viem";
 import { useQueryClient } from "@tanstack/react-query";
 import { sideLabels } from "@stocmoon/core";
@@ -44,7 +44,7 @@ export default function PortfolioPage() {
   });
 
   if (!address) {
-    return <EmptyState title="Connect your wallet" body="Your positions, claimable winnings and history are read from Base." action={<ConnectButton />} />;
+    return <EmptyState title="Connect your wallet" body="Your positions, claimable winnings and history are read from Base." action={<WalletButton />} />;
   }
   const d = q.data;
   const positions = d?.positions.filter((p) => p.bucket === bucket) ?? [];

@@ -26,6 +26,9 @@
   --warn-soft: #fdf3e1;
   --ring: #7c66ff;
   --glow: rgba(111, 76, 255, 0.1);
+  --page-bg:
+    radial-gradient(60rem 30rem at 85% -10%, var(--glow), transparent 60%),
+    linear-gradient(155deg, #fbfaff 0%, #f3f0ff 100%);
 }
 
 .dark {
@@ -33,10 +36,10 @@
   --headline-mid: #a291de;
   --headline-bottom: #8570d3;
   --headline: #ffffff;
-  --bg: #0b0a17;
-  --surface: #121121;
-  --surface-2: #191829;
-  --border: #23213a;
+  --bg: #050409;
+  --surface: #0d0b18;
+  --surface-2: #161227;
+  --border: #241d3d;
   --text: #f0eff8;
   --muted: #8b89a6;
   --up: #34d399;
@@ -51,6 +54,11 @@
   --warn-soft: rgba(240, 181, 82, 0.1);
   --ring: #7c66ff;
   --glow: rgba(111, 76, 255, 0.16);
+  /* black at the top-left flowing into deep purple at the bottom-right, with a soft purple glow */
+  --page-bg:
+    radial-gradient(70rem 42rem at 100% 0%, rgba(111, 76, 255, 0.22), transparent 60%),
+    radial-gradient(60rem 40rem at 0% 100%, rgba(111, 76, 255, 0.14), transparent 60%),
+    linear-gradient(155deg, #050409 0%, #08060f 35%, #140c2e 75%, #21124a 100%);
 }
 
 @theme inline {
@@ -87,16 +95,14 @@ html {
 }
 
 body {
-  background:
-    radial-gradient(48rem 26rem at 80% -12%, var(--glow), transparent 60%),
-    var(--bg);
+  background: var(--page-bg);
   background-attachment: fixed;
   min-height: 100dvh;
 }
 
 /* glassy panels: a hairline top highlight over the surface */
 .panel {
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
   border: 1px solid var(--border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
   backdrop-filter: blur(8px);

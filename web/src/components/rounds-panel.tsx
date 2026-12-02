@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAccount, useReadContracts } from "wagmi";
-import { erc20Abi, type Address } from "viem";
+import { erc20Abi, maxUint256, type Address } from "viem";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import {
   DURATION_LABELS, feedToNumber, payoutMultiplier, roundSideLabels, stocMoonRoundsAbi, targetLabel, targetPrice,
@@ -40,6 +40,8 @@ const big = (v: string | undefined | null) => BigInt(v ?? "0");
 const mult = (m: number | null) => (m === null ? "—" : `${m.toFixed(2)}×`);
 
 const TARGETS = [50, 100, 200, -50, -100, -200];
+/** extra seconds before the contract's cutoff when the site stops taking bets (wallet + block time) */
+const SAFETY_SECONDS = 15;
 
 async function getRounds(token: string, duration: number, target: number): Promise<StockRounds> {
   const r = await fetch(`/api/rounds/${token}?duration=${duration}&target=${target}`);
@@ -184,7 +186,9 @@ function NextRound({ stock, data, slot, duration, target }: { stock: StockView; 
   const now = useNow(1_000) / 1000;
   const [mine] = useMyBets([slot.id]);
   const up = big(slot.round?.upPool), down = big(slot.round?.downPool);
-  const closesAt = slot.lockTime - cfg.betCutoff;
+  // the contract stops bets `betCutoff` seconds before the start; the site stops 15s earlier still, so the wallet
+  // confirmation and the block have time to land before the window closes
+  const closesAt = slot.lockTime - cfg.betCutoff - SAFETY_SECONDS;
   const open = now < closesAt && !cfg.paused;
   const startsIn = slot.lockTime - now;
 
@@ -199,7 +203,7 @@ function NextRound({ stock, data, slot, duration, target }: { stock: StockView; 
   const allowance = acct.data?.[1]?.result as bigint | undefined;
   const min = big(cfg.minBet), max = big(cfg.maxBet);
   const reason = useMemo(() => {
-    if (!open) return cfg.paused ? "Betting is paused" : "Betting closed — the round is starting";
+    if (!open) return cfg.paused ? "Betting is paused" : "Betting closed for this round — the next window opens after it";
     if (data.tradable === false) return "Price feed not updating — betting paused";
     if (!units || units <= 0n) return "Enter an amount";
     if (units < min) return `Minimum bet ${fmtUsdc(min)}`;
@@ -253,24 +257,31 @@ function NextRound({ stock, data, slot, duration, target }: { stock: StockView; 
           : <>Nobody is on the other side yet — if that stays so, the round refunds everyone.</>}
         {" "}Fee: {cfg.feeBps / 100}% of the losing pool only.
       </div>
-      {!isConnected ? <Notice tone="neutral">Connect a wallet to bet.</Notice> : !access.canTrade ? <EligibilityGate compact /> : needsApproval ? (
-        <Button className="w-full" disabled={approveTx.busy || !units} onClick={async () => {
-          await approveTx.send({ address: publicEnv.usdc!, abi: erc20Abi, functionName: "approve", args: [cfg.address, units!] });
-          await acct.refetch();
-        }}>Approve {units ? fmtUsdc(units) : ""}</Button>
-      ) : (
-        <Button className="w-full" disabled={Boolean(reason) || tx.busy} onClick={async () => {
+      {!isConnected ? <Notice tone="neutral">Connect a wallet to bet.</Notice> : !access.canTrade ? <EligibilityGate compact /> : (
+        <Button className="w-full" disabled={Boolean(reason) || tx.busy || approveTx.busy} onClick={async () => {
+          // one click: approve USDC for the rounds contract once (if needed), then place the bet
+          if (needsApproval) {
+            const ok = await approveTx.send({ address: publicEnv.usdc!, abi: erc20Abi, functionName: "approve", args: [cfg.address, maxUint256] });
+            if (!ok) return;
+            await acct.refetch();
+          }
           await tx.send({
             address: cfg.address, abi: stocMoonRoundsAbi, functionName: "bet",
             args: [data.asset as Address, duration, BigInt(slot.lockTime), target, side === "UP", units!],
           });
           await acct.refetch();
-        }}>{reason ?? `Bet ${fmtUsdc(units!)} on ${side === "UP" ? names.up : names.down}`}</Button>
+        }}>
+          {approveTx.busy ? "Step 1 of 2: approve USDC in your wallet…" : tx.busy ? (needsApproval ? "Step 2 of 2: confirm the bet…" : "Confirm the bet in your wallet…")
+            : reason ?? `${needsApproval ? "Approve & bet" : "Bet"} ${fmtUsdc(units!)} on ${side === "UP" ? names.up : names.down}`}
+        </Button>
+      )}
+      {needsApproval && !reason && !tx.busy && !approveTx.busy && (
+        <p className="text-[11px] text-muted">First bet: your wallet asks twice — once to let StocMoon use your USDC (only this time), then for the bet.</p>
       )}
       {(mine && (mine.up > 0n || mine.down > 0n)) && (
         <div className="text-xs">Your bet: {mine.up > 0n && <span className="text-up">{names.up} {fmtUsdc(mine.up)} </span>}{mine.down > 0n && <span className="text-down">{names.down} {fmtUsdc(mine.down)}</span>}</div>
       )}
-      <TxStatusLine tx={approveTx} />
+      <TxStatusLine tx={approveTx} labels={{ success: "USDC approved — now confirm the bet." }} />
       <TxStatusLine tx={tx} labels={{ success: "Bet placed onchain." }} />
       <p className="text-[11px] text-muted">
         Start price = {sym}&apos;s 24/7 price at lock, end price = the price {label(duration)} later; both are proved onchain.

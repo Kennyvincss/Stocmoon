@@ -1,6 +1,6 @@
 import type { Address } from "viem";
 import {
-  ROUND_DURATIONS, aggregatorV3Abi, bettingLockTime, findSettlementProof, intradayAssetId, liveLockTime, normalizeRound,
+  ROUND_BETTING_WINDOW, ROUND_DURATIONS, aggregatorV3Abi, findSettlementProof, intradayAssetId, normalizeRound, roundCycle,
   oracleAdapterAbi, roundIdOf, roundPayout, stocMoonRoundsAbi, type RawRound, type RoundData, type RoundOutcome,
 } from "@stocmoon/core";
 import { publicEnv } from "../public-env";
@@ -13,6 +13,8 @@ export interface RoundsConfig {
   address: Address;
   feeBps: number;
   betCutoff: number;
+  /** seconds before each round starts during which it takes bets */
+  bettingWindow: number;
   minBet: string;
   maxBet: string;
   paused: boolean;
@@ -30,9 +32,15 @@ export interface DurationRounds {
   duration: number;
   /** duration and round kind (target) both enabled */
   enabled: boolean;
-  next: RoundSlot; // taking bets
-  live: RoundSlot; // locked, running
-  previous: RoundSlot; // just closed
+  /** "betting": the next round takes bets (window before it starts) · "starting": last seconds, closed · "live": running */
+  phase: "betting" | "starting" | "live";
+  /** the round of the current cycle: taking bets, starting, or running */
+  current: RoundSlot;
+  /** the round before it (finished) */
+  previous: RoundSlot;
+  bettingClosesAt: number;
+  /** when betting opens again (the current round's end) */
+  nextBettingOpensAt: number;
 }
 
 export interface StockRounds {
@@ -62,7 +70,8 @@ export async function roundsConfig(): Promise<RoundsConfig | null> {
       allowFailure: false,
       contracts: (["feeBps", "betCutoff", "minBet", "maxBet", "paused"] as const).map((fn) => ({ address: rounds, abi: stocMoonRoundsAbi, functionName: fn }) as const),
     })) as unknown as [number, number, bigint, bigint, boolean];
-    return { address: rounds, feeBps: Number(feeBps), betCutoff: Number(betCutoff), minBet: minBet.toString(), maxBet: maxBet.toString(), paused };
+    const bettingWindow = Number(await c.readContract({ address: rounds, abi: stocMoonRoundsAbi, functionName: "bettingWindow" }).catch(() => ROUND_BETTING_WINDOW));
+    return { address: rounds, feeBps: Number(feeBps), betCutoff: Number(betCutoff), bettingWindow, minBet: minBet.toString(), maxBet: maxBet.toString(), paused };
   });
   return r.value;
 }
@@ -81,9 +90,8 @@ export async function stockRounds(token: Address, duration?: number, target = 0)
     if (!info.feed || /^0x0{40}$/i.test(info.feed)) return { available: false, reason: "No 24/7 price feed for this stock yet." };
     const now = Number((await c.getBlock()).timestamp);
     const slots = ROUND_DURATIONS.map((d) => {
-      const live = liveLockTime(now, d);
-      const next = bettingLockTime(now, d, cfg.betCutoff) || live + 2 * d;
-      return { d, locks: [next, live, live - d] };
+      const cyc = roundCycle(now, d, cfg.bettingWindow, cfg.betCutoff);
+      return { d, cyc, locks: [cyc.lockTime, cyc.lockTime - (d + cfg.bettingWindow)] };
     });
     const ids = slots.flatMap((s) => s.locks.map((l) => roundIdOf(asset, s.d, l, target)));
     const [raw, enabled, latest, targetOn, tradable] = await Promise.all([
@@ -95,18 +103,21 @@ export async function stockRounds(token: Address, duration?: number, target = 0)
     ]);
     const durations: DurationRounds[] = slots.map((s, i) => {
       const slot = (j: number): RoundSlot => {
-        const id = ids[i * 3 + j]!;
-        const r = (raw as unknown as RawRound[])[i * 3 + j]!;
+        const id = ids[i * 2 + j]!;
+        const r = (raw as unknown as RawRound[])[i * 2 + j]!;
         const lock = s.locks[j]!;
         return { lockTime: lock, closeTime: lock + s.d, id: id.toString(), round: r.feed && !/^0x0{40}$/i.test(r.feed) ? normalizeRound(id, r) : null };
       };
-      return { duration: s.d, enabled: Boolean((enabled as unknown as boolean[])[i]) && Boolean(targetOn), next: slot(0), live: slot(1), previous: slot(2) };
+      return {
+        duration: s.d, enabled: Boolean((enabled as unknown as boolean[])[i]) && Boolean(targetOn), phase: s.cyc.phase,
+        current: slot(0), previous: slot(1), bettingClosesAt: s.cyc.bettingClosesAt, nextBettingOpensAt: s.cyc.nextBettingOpensAt,
+      };
     });
     let liveLockPrice: string | null = null;
     if (duration) {
-      const live = durations.find((x) => x.duration === duration)?.live;
-      if (live && live.lockTime <= now) {
-        liveLockPrice = await findSettlementProof(c, info.feed, BigInt(live.lockTime)).then((p) => p.answer.toString()).catch(() => null);
+      const cur = durations.find((x) => x.duration === duration);
+      if (cur && cur.phase === "live") {
+        liveLockPrice = await findSettlementProof(c, info.feed, BigInt(cur.current.lockTime)).then((p) => p.answer.toString()).catch(() => null);
       }
     }
     const l = latest as readonly [bigint, bigint, bigint, bigint, bigint] | null;
@@ -138,6 +149,16 @@ export interface UserRoundBet {
   feeBps: number;
 }
 
+/**
+ * Unix time the current rounds contract was deployed: bets on earlier rounds contracts (claimable from the portfolio's
+ * "previous rounds contract" box) are left out of these lists.
+ */
+async function currentContractSince(): Promise<number> {
+  if (!publicEnv.roundsDeployBlock) return 0;
+  return (await cached("rounds:deployedAt", 86_400_000, async () =>
+    Number((await chainClient().getBlock({ blockNumber: BigInt(publicEnv.roundsDeployBlock) })).timestamp))).value;
+}
+
 /** A wallet's bets from the indexed rounds tables (newest first). */
 export async function userRoundBets(account: Address): Promise<{ available: boolean; bets: UserRoundBet[] }> {
   const sql = db();
@@ -152,6 +173,7 @@ export async function userRoundBets(account: Address): Promise<{ available: bool
       exists (select 1 from round_claims c where c.chain_id = r.chain_id and c.round_id = r.round_id and c.account = ${account.toLowerCase()}) as claimed
     from round_bets b join rounds r on r.chain_id = b.chain_id and r.round_id = b.round_id
     where b.chain_id = ${publicEnv.chainId} and b.account = ${account.toLowerCase()}
+      and r.lock_time >= to_timestamp(${await currentContractSince()})
     group by r.chain_id, r.round_id order by r.lock_time desc limit 200`;
   const stocks = await getStocks().catch(() => null);
   const byPseudo = new Map((stocks?.stocks ?? []).map((s) => [intradayAssetId(s.address).toLowerCase(), s]));

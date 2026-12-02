@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { erc20Abi, maxUint256, type Address } from "viem";
 import {
   canScheduleIntradayIn, findSettlementProof, formatEt, hyperliquidQuotes, intradayAssetId, isIntradayOpen, mirrorAggregatorAbi,
-  nextIntradayOpen, normalizeRound, oracleAdapterAbi, type IntradayHours, type MarketData, type RawRound, type RoundData,
+  nextIntradayOpen, normalizeRound, oracleAdapterAbi, ROUNDS_LEGACY_ADDRESSES, type IntradayHours, type MarketData, type RawRound, type RoundData,
   stocMoonMarketsAbi, stocMoonRoundsAbi,
 } from "@stocmoon/core";
 import { fetchAllTokenizedStocks } from "@stocmoon/core";
@@ -316,20 +316,30 @@ export async function setupIntraday() {
   // ---------------------------------------------------------------- parimutuel rounds
   // Every round that received a bet is listed onchain in order (`getRounds`); the bot follows that list with a
   // cursor and settles each round once it has closed (or voids it after the resolution window).
-  let roundsCursor = 0;
-  const pendingRounds = new Map<string, RoundData>();
+  // the current rounds contract plus older ones that may still hold unsettled rounds (settle-only)
+  const roundsContracts = [...new Set([d.rounds, ...(ROUNDS_LEGACY_ADDRESSES[d.chainId] ?? [])].filter((a): a is Address => Boolean(a)))];
+  const cursors = new Map<string, number>();
+  const pendingBy = new Map<string, Map<string, RoundData>>();
   async function roundsTick(blockTs: number) {
-    if (!d.rounds) return;
-    const count = Number(await client.readContract({ address: d.rounds, abi: stocMoonRoundsAbi, functionName: "roundsCount" }));
+    for (const addr of roundsContracts) {
+      await settleRounds(addr, blockTs).catch((e) => log("operator", "rounds tick failed", { contract: addr, error: (e as Error).message.slice(0, 160) }));
+    }
+  }
+  async function settleRounds(rounds: Address, blockTs: number) {
+    let roundsCursor = cursors.get(rounds) ?? 0;
+    const pendingRounds = pendingBy.get(rounds) ?? new Map<string, RoundData>();
+    pendingBy.set(rounds, pendingRounds);
+    const count = Number(await client.readContract({ address: rounds, abi: stocMoonRoundsAbi, functionName: "roundsCount" }));
     while (roundsCursor < count) {
       const [ids, rs] = (await client.readContract({
-        address: d.rounds, abi: stocMoonRoundsAbi, functionName: "getRounds", args: [BigInt(roundsCursor), 200n],
+        address: rounds, abi: stocMoonRoundsAbi, functionName: "getRounds", args: [BigInt(roundsCursor), 200n],
       })) as unknown as [bigint[], RawRound[]];
       ids.forEach((id, i) => {
         const r = normalizeRound(id, rs[i]!);
         if (r.outcome === "NONE") pendingRounds.set(r.id, r);
       });
       roundsCursor += ids.length;
+      cursors.set(rounds, roundsCursor);
       if (!ids.length) break;
     }
     const due = [...pendingRounds.values()].filter((r) => blockTs > r.closeTime);
@@ -337,9 +347,9 @@ export async function setupIntraday() {
     // refresh pools (bets may have arrived after we first saw the round)
     const fresh = (await client.multicall({
       allowFailure: false,
-      contracts: due.map((r) => ({ address: d.rounds!, abi: stocMoonRoundsAbi, functionName: "getRound", args: [BigInt(r.id)] }) as const),
+      contracts: due.map((r) => ({ address: rounds, abi: stocMoonRoundsAbi, functionName: "getRound", args: [BigInt(r.id)] }) as const),
     })) as unknown as RawRound[];
-    const window = Number(await client.readContract({ address: d.rounds, abi: stocMoonRoundsAbi, functionName: "resolutionWindow" }));
+    const window = Number(await client.readContract({ address: rounds, abi: stocMoonRoundsAbi, functionName: "resolutionWindow" }));
     const calls: Call[] = [];
     due.forEach((old, i) => {
       const r = normalizeRound(BigInt(old.id), fresh[i]!);
@@ -349,17 +359,17 @@ export async function setupIntraday() {
     for (const r of due.map((x) => pendingRounds.get(x.id)).filter((x): x is RoundData => Boolean(x))) {
       const label = `${r.duration}s@${r.lockTime}`;
       if (r.upPool === "0" || r.downPool === "0") {
-        calls.push({ address: d.rounds, abi: stocMoonRoundsAbi, functionName: "settle", args: [BigInt(r.id), 0n, 0n, 0n, 0n], label: `${label} one-sided` });
+        calls.push({ address: rounds, abi: stocMoonRoundsAbi, functionName: "settle", args: [BigInt(r.id), 0n, 0n, 0n, 0n], label: `${label} one-sided` });
         continue;
       }
       try {
         const a = await findSettlementProof(client, r.feed, BigInt(r.lockTime));
         const b = await findSettlementProof(client, r.feed, BigInt(r.closeTime));
         if (r.lockTime - Number(a.updatedAt) > r.maxStaleness || r.closeTime - Number(b.updatedAt) > r.maxStaleness) throw new Error("stale price");
-        calls.push({ address: d.rounds, abi: stocMoonRoundsAbi, functionName: "settle", args: [BigInt(r.id), a.roundId, a.nextRoundId, b.roundId, b.nextRoundId], label });
+        calls.push({ address: rounds, abi: stocMoonRoundsAbi, functionName: "settle", args: [BigInt(r.id), a.roundId, a.nextRoundId, b.roundId, b.nextRoundId], label });
       } catch (e) {
         if (blockTs > r.closeTime + window) {
-          calls.push({ address: d.rounds, abi: stocMoonRoundsAbi, functionName: "invalidate", args: [BigInt(r.id)], label });
+          calls.push({ address: rounds, abi: stocMoonRoundsAbi, functionName: "invalidate", args: [BigInt(r.id)], label });
         } else if (blockTs > r.closeTime + 600) {
           log("operator", "round not settleable yet", { round: label, error: (e as Error).message.slice(0, 120) });
         }
@@ -389,7 +399,7 @@ export async function setupIntraday() {
       lastKeep = Date.now();
       const now = Number((await client.getBlock()).timestamp);
       await keeperTick(now);
-      await roundsTick(now).catch((e) => log("operator", "rounds tick failed", { error: (e as Error).message.slice(0, 200) }));
+      await roundsTick(now);
     }
   };
   return { tick };

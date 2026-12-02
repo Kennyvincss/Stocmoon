@@ -31,11 +31,16 @@ export function targetPrice(lockPrice: number, targetBps: number): number {
 
 /** Deployed StocMoonRounds per chain (NEXT_PUBLIC_ROUNDS_ADDRESS / ROUNDS_ADDRESS override it). */
 export const ROUNDS_ADDRESSES: Record<number, Address | undefined> = {
-  84532: "0x88a74376E9948e23cb02572a9cEC396d99F73044",
+  84532: "0x45b41a49946B302E1012706C55385f4fa9B78178",
+};
+/** Earlier rounds contracts on each chain: no new bets, but their rounds are still settled and claimable. */
+export const ROUNDS_LEGACY_ADDRESSES: Record<number, Address[] | undefined> = {
+  // first deployment (2 Dec 2026): back-to-back rounds without a betting window
+  84532: ["0x88a74376E9948e23cb02572a9cEC396d99F73044"],
 };
 /** Block the rounds contract was deployed in (indexing starts there). */
 export const ROUNDS_DEPLOY_BLOCKS: Record<number, number | undefined> = {
-  84532: 66361495,
+  84532: 66386627,
 };
 
 export const ROUND_OUTCOMES = ["NONE", "UP", "DOWN", "REFUND", "INVALID"] as const;
@@ -95,15 +100,39 @@ export function roundIdOf(asset: Address, duration: number, lockTime: number | b
   )));
 }
 
-/** Lock time of the round taking bets now (0 inside the cutoff just before a lock). */
-export function bettingLockTime(nowSec: number, duration: number, cutoff = 10): number {
-  const next = (Math.floor(nowSec / duration) + 1) * duration;
-  return nowSec + cutoff < next ? next : 0;
+/** Seconds before each round starts during which it takes bets (fixed per deployment, read from the contract). */
+export const ROUND_BETTING_WINDOW = 60;
+
+export interface RoundCycle {
+  /** start (lock) time of the round of the current cycle */
+  lockTime: number;
+  closeTime: number;
+  /** when betting on it opened / closes (cutoff seconds before the start) */
+  bettingOpensAt: number;
+  bettingClosesAt: number;
+  /** "betting": taking bets · "starting": inside the cutoff · "live": running (no bets until it ends) */
+  phase: "betting" | "starting" | "live";
+  /** when the next betting window opens (= when this round ends) */
+  nextBettingOpensAt: number;
 }
 
-/** Lock time of the round that is running now (locked, not yet closed). */
-export function liveLockTime(nowSec: number, duration: number): number {
-  return Math.floor(nowSec / duration) * duration;
+/**
+ * Where (stock, duration) rounds are right now. Cycles of `window + duration` seconds on the UTC epoch grid: a betting
+ * window, then the round. Mirrors StocMoonRounds.cycleLockTime / bettingLockTime.
+ */
+export function roundCycle(nowSec: number, duration: number, window = ROUND_BETTING_WINDOW, cutoff = 10): RoundCycle {
+  const cycle = duration + window;
+  const start = Math.floor(nowSec / cycle) * cycle;
+  const lockTime = start + window;
+  const closeTime = lockTime + duration;
+  const phase = nowSec + cutoff < lockTime ? "betting" : nowSec < lockTime ? "starting" : "live";
+  return { lockTime, closeTime, bettingOpensAt: start, bettingClosesAt: lockTime - cutoff, phase, nextBettingOpensAt: closeTime };
+}
+
+/** Start time of the round taking bets now, or 0 while none does. */
+export function bettingLockTime(nowSec: number, duration: number, cutoff = 10, window = ROUND_BETTING_WINDOW): number {
+  const c = roundCycle(nowSec, duration, window, cutoff);
+  return c.phase === "betting" ? c.lockTime : 0;
 }
 
 export type RoundPhase = "betting" | "live" | "settling" | "final";

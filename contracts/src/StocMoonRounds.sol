@@ -19,10 +19,12 @@ interface IEligibility {
 ///         pool only) pro rata to stake. Nobody seeds liquidity and nobody takes the other side of a trade except
 ///         other traders.
 ///
-///         Rounds live on a fixed grid per (asset, duration): `lockTime` is a multiple of `duration` (UTC epoch).
-///         The round locking at L takes bets from L - duration until L - betCutoff, so exactly one round per
-///         (asset, duration) is always open for bets. Its opening price is the feed price in effect at L — unknown
-///         while betting — and its closing price the one in effect at L + duration. Both are proved by feed round
+///         Rounds run in fixed cycles per (asset, duration) of `bettingWindow + duration` seconds (UTC epoch grid):
+///         a betting window (default 60s) in which the next round takes bets — closing `betCutoff` seconds before
+///         it starts — then the round itself, during which no bets are taken; the next betting window opens when it
+///         ends. A round's lock (start) time is therefore `k × (bettingWindow + duration) + bettingWindow`. Its
+///         opening price is the feed price in effect at the lock — unknown while betting — and its closing price the
+///         one in effect at lock + duration. Both are proved by feed round
 ///         ids and verified through `OracleAdapter.priceAt`, so nobody can choose the settlement prices.
 ///
 ///         Two kinds of round share this machinery:
@@ -79,6 +81,8 @@ contract StocMoonRounds is AccessControl, ReentrancyGuard {
     IERC20 public immutable usdc;
     OracleAdapter public immutable oracle;
     IEligibility public immutable eligibility;
+    /// @notice Seconds before each round starts during which it takes bets (no bets while a round runs).
+    uint32 public immutable bettingWindow;
 
     uint16 public feeBps = 300; // 3% of the losing pool
     uint32 public betCutoff = 10; // seconds before lock when betting stops
@@ -133,8 +137,10 @@ contract StocMoonRounds is AccessControl, ReentrancyGuard {
     error NotFinal(uint256 id);
     error InvalidConfig();
 
-    constructor(IERC20 usdc_, OracleAdapter oracle_, IEligibility eligibility_, address admin) {
+    constructor(IERC20 usdc_, OracleAdapter oracle_, IEligibility eligibility_, address admin, uint32 bettingWindow_) {
         if (address(usdc_) == address(0) || address(oracle_) == address(0) || admin == address(0)) revert InvalidConfig();
+        if (bettingWindow_ <= betCutoff || bettingWindow_ > 1 days) revert InvalidConfig();
+        bettingWindow = bettingWindow_;
         usdc = usdc_;
         oracle = oracle_;
         eligibility = eligibility_;
@@ -162,10 +168,19 @@ contract StocMoonRounds is AccessControl, ReentrancyGuard {
         return uint256(keccak256(abi.encode(asset, duration, lockTime, targetBps)));
     }
 
-    /// @notice Lock time of the round currently taking bets for `duration` (0 inside the cutoff before a lock).
+    /// @notice Start (lock) time of the round of the current cycle for `duration`: bets are open while
+    ///         `lockTime - bettingWindow <= now < lockTime - betCutoff`; after that the round runs until
+    ///         `lockTime + duration` and the next cycle begins.
+    function cycleLockTime(uint32 duration) public view returns (uint64) {
+        uint256 cycle = uint256(duration) + bettingWindow;
+        return uint64((block.timestamp / cycle) * cycle + bettingWindow);
+    }
+
+    /// @notice Start time of the round taking bets for `duration` right now, or 0 while no round takes bets
+    ///         (a round is running, or the window is inside its cutoff).
     function bettingLockTime(uint32 duration) public view returns (uint64) {
-        uint64 next = uint64((block.timestamp / duration + 1) * duration);
-        return block.timestamp + betCutoff < next ? next : 0;
+        uint64 lock = cycleLockTime(duration);
+        return block.timestamp + betCutoff < lock ? lock : 0;
     }
 
     function getRound(uint256 id) external view returns (Round memory) {
@@ -213,9 +228,11 @@ contract StocMoonRounds is AccessControl, ReentrancyGuard {
         if (paused) revert Paused();
         if (!durationEnabled[duration]) revert DurationNotAllowed(duration);
         if (!targetEnabled[targetBps]) revert TargetNotAllowed(targetBps);
-        if (lockTime % duration != 0) revert NotOnGrid(lockTime, duration);
+        if (lockTime < bettingWindow || (lockTime - bettingWindow) % (uint256(duration) + bettingWindow) != 0) {
+            revert NotOnGrid(lockTime, duration);
+        }
         if (block.timestamp + betCutoff >= lockTime) revert BettingClosed(lockTime);
-        if (block.timestamp < lockTime - duration) revert BettingNotOpen(lockTime);
+        if (block.timestamp < lockTime - bettingWindow) revert BettingNotOpen(lockTime);
         if (amount < minBet) revert BetTooSmall(amount, minBet);
         if (maxBet != 0 && amount > maxBet) revert BetTooLarge(amount, maxBet);
         if (address(eligibility) != address(0) && eligibility.eligibilityRequired() && !eligibility.isEligible(msg.sender)) {
@@ -335,7 +352,10 @@ contract StocMoonRounds is AccessControl, ReentrancyGuard {
         external
         onlyRole(CONFIG_ROLE)
     {
-        if (feeBps_ > MAX_FEE_BPS || minBet_ == 0 || resolutionWindow_ < 1 hours || (maxBet_ != 0 && maxBet_ < minBet_)) {
+        if (
+            feeBps_ > MAX_FEE_BPS || minBet_ == 0 || resolutionWindow_ < 1 hours || (maxBet_ != 0 && maxBet_ < minBet_)
+                || betCutoff_ >= bettingWindow
+        ) {
             revert InvalidConfig();
         }
         feeBps = feeBps_;

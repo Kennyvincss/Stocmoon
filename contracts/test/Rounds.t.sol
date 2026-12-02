@@ -31,6 +31,7 @@ contract RoundsTest is Test {
     address internal constant NVDA = address(0xA11CE0001);
 
     uint32 internal constant M5 = 5 minutes;
+    uint32 internal constant WINDOW = 60;
     uint256 internal constant USDC = 1e6;
     uint64 internal L; // lock time of the round under test
 
@@ -43,7 +44,7 @@ contract RoundsTest is Test {
         oracle = new OracleAdapter(admin);
         oracle.configureAsset(NVDA, address(feed), 300, "NVDA");
         elig = new MockEligibility();
-        rounds = new StocMoonRounds(usdc, oracle, elig, admin);
+        rounds = new StocMoonRounds(usdc, oracle, elig, admin, WINDOW);
         vm.stopPrank();
         address[3] memory users = [alice, bob, carol];
         for (uint256 i; i < users.length; ++i) {
@@ -51,7 +52,21 @@ contract RoundsTest is Test {
             vm.prank(users[i]);
             usdc.approve(address(rounds), type(uint256).max);
         }
+        _openBetting(M5);
         L = rounds.bettingLockTime(M5);
+    }
+
+    /// moves to the start of the next betting window for `d` (the 60s before its next round starts) and publishes
+    /// a fresh price. (vm.getBlockTimestamp: under via-IR `block.timestamp` may be cached across a warp.)
+    function _openBetting(uint32 d) internal {
+        uint256 t = _moveToWindow(d);
+        feed.push(150e8, t - 1);
+    }
+
+    function _moveToWindow(uint32 d) internal returns (uint256 t) {
+        uint256 cycle = uint256(d) + WINDOW;
+        t = (vm.getBlockTimestamp() / cycle + 1) * cycle;
+        vm.warp(t);
     }
 
     function _bet(address who, bool up, uint256 amount) internal returns (uint256 id) {
@@ -82,10 +97,32 @@ contract RoundsTest is Test {
 
     // ---------------------------------------------------------------- betting rules
 
-    function test_bettingLockTimeIsNextGridPoint() public view {
-        assertEq(L % M5, 0);
-        assertGt(L, block.timestamp + rounds.betCutoff());
-        assertLe(L, block.timestamp + M5);
+    function test_bettingWindowCycle() public {
+        // betting window opens 60s before the round starts, on a (60 + 300)s cycle
+        assertEq((L - WINDOW) % (M5 + WINDOW), 0);
+        assertEq(L, vm.getBlockTimestamp() + WINDOW);
+        _bet(alice, true, USDC);
+        // inside the 10s cutoff: closed
+        vm.warp(L - 10);
+        assertEq(rounds.bettingLockTime(M5), 0);
+        vm.prank(bob);
+        vm.expectRevert(abi.encodeWithSelector(StocMoonRounds.BettingClosed.selector, L));
+        rounds.bet(NVDA, M5, L, 0, false, USDC);
+        // while the round runs nobody can bet, on it or on the next one
+        vm.warp(L + 100);
+        feed.push(150e8, L + 100);
+        assertEq(rounds.bettingLockTime(M5), 0);
+        assertEq(rounds.cycleLockTime(M5), L);
+        uint64 next = L + M5 + WINDOW;
+        vm.prank(bob);
+        vm.expectRevert(abi.encodeWithSelector(StocMoonRounds.BettingNotOpen.selector, next));
+        rounds.bet(NVDA, M5, next, 0, false, USDC);
+        // when the round ends, the next window opens for 60s
+        vm.warp(L + M5);
+        feed.push(150e8, L + M5);
+        assertEq(rounds.bettingLockTime(M5), next);
+        vm.prank(bob);
+        rounds.bet(NVDA, M5, next, 0, false, USDC);
     }
 
     function test_firstBetStartsRound() public {
@@ -107,8 +144,8 @@ contract RoundsTest is Test {
         vm.startPrank(alice);
         vm.expectRevert(abi.encodeWithSelector(StocMoonRounds.NotOnGrid.selector, L + 1, M5));
         rounds.bet(NVDA, M5, L + 1, 0, true, USDC);
-        vm.expectRevert(abi.encodeWithSelector(StocMoonRounds.BettingNotOpen.selector, L + M5));
-        rounds.bet(NVDA, M5, L + M5, 0, true, USDC); // the round after next
+        vm.expectRevert(abi.encodeWithSelector(StocMoonRounds.BettingNotOpen.selector, L + M5 + WINDOW));
+        rounds.bet(NVDA, M5, L + M5 + WINDOW, 0, true, USDC); // the round after next
         vm.warp(L - 10); // inside the 10s cutoff
         vm.expectRevert(abi.encodeWithSelector(StocMoonRounds.BettingClosed.selector, L));
         rounds.bet(NVDA, M5, L, 0, true, USDC);
@@ -142,7 +179,8 @@ contract RoundsTest is Test {
         rounds.bet(NVDA, M5, L, 0, true, USDC);
         elig.set(false, alice, false);
 
-        vm.warp(block.timestamp + 400); // feed older than its 300s staleness
+        vm.warp(vm.getBlockTimestamp() + 400); // feed older than its 300s staleness
+        _moveToWindow(M5);
         uint64 l2 = rounds.bettingLockTime(M5);
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(StocMoonRounds.NotTradable.selector, NVDA));
@@ -282,6 +320,9 @@ contract RoundsTest is Test {
         assertEq(rounds.getRound(id).feeBps, 300); // existing round keeps its fee
         vm.prank(admin);
         vm.expectRevert(StocMoonRounds.InvalidConfig.selector);
+        rounds.setConfig(300, WINDOW, 1 days, USDC, 0); // cutoff must be shorter than the betting window
+        vm.prank(admin);
+        vm.expectRevert(StocMoonRounds.InvalidConfig.selector);
         rounds.setConfig(501, 10, 1 days, USDC, 0);
         vm.prank(alice);
         vm.expectRevert();
@@ -302,6 +343,7 @@ contract RoundsTest is Test {
 
     function test_getRoundsPaginates() public {
         _bet(alice, true, USDC);
+        _openBetting(15 minutes);
         uint64 l15 = rounds.bettingLockTime(15 minutes);
         vm.prank(alice);
         rounds.bet(NVDA, 15 minutes, l15, 0, false, USDC);

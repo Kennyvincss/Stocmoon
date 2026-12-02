@@ -22,6 +22,20 @@ import { Countdown, Notice, TxStatusLine } from "@/components/common";
 import { EligibilityGate, useTradingAccess } from "@/components/eligibility";
 
 const label = (d: number) => DURATION_LABELS[d] ?? `${Math.round(d / 60)}m`;
+
+/** "42 seconds", "3m 05s", "2h 14m" — seconds precision while it matters. */
+function secondsText(left: number): string {
+  const s = Math.max(0, Math.ceil(left));
+  if (s < 60) return `${s} second${s === 1 ? "" : "s"}`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
+  return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h`;
+}
+
+function Ticking({ to }: { to: number }) {
+  const now = useNow(250) / 1000;
+  return <span className="tabular">{secondsText(to - now)}</span>;
+}
 const big = (v: string | undefined | null) => BigInt(v ?? "0");
 const mult = (m: number | null) => (m === null ? "—" : `${m.toFixed(2)}×`);
 
@@ -82,14 +96,14 @@ export function RoundsPanel({ stock }: { stock: StockView }) {
             <span>Open 24/7 · winners share the losing pool</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {(data?.durations ?? [300, 900, 1800, 3600, 14400, 86400, 604800, 2592000].map((x) => ({ duration: x, enabled: true, next: null }))).map((x) => {
-              const pooled = x.next && x.next.round ? big(x.next.round.upPool) + big(x.next.round.downPool) > 0n : false;
+            {(data?.durations ?? [300, 900, 1800, 3600, 14400, 86400, 604800, 2592000].map((x) => ({ duration: x, enabled: true, current: null }))).map((x) => {
+              const pooled = x.current && x.current.round ? big(x.current.round.upPool) + big(x.current.round.downPool) > 0n : false;
               return (
                 <button key={x.duration} disabled={!x.enabled} onClick={() => setDuration(x.duration)}
                   className={cn("relative rounded-full px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-35",
                     duration === x.duration ? "bg-accent text-accent-fg" : "bg-surface-2 text-muted hover:text-text")}>
                   {label(x.duration)}
-                  {pooled && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-up" title="Bets in the next round" />}
+                  {pooled && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-up" title="This round has bets" />}
                 </button>
               );
             })}
@@ -102,9 +116,18 @@ export function RoundsPanel({ stock }: { stock: StockView }) {
           <Notice tone="neutral">{label(duration)} rounds are not enabled.</Notice>
         ) : (
           <>
-            <NextRound stock={stock} data={data} slot={d.next} duration={duration} target={target} />
+            {d.phase === "live" ? (
+              <>
+                <LiveRound data={data} slot={d.current} target={target} />
+                <div className="rounded-2xl border border-dashed border-border p-4 text-center">
+                  <div className="text-xs text-muted">Round in progress — no bets until it ends</div>
+                  <div className="mt-1 font-semibold">Next round opens for betting in <Ticking to={d.nextBettingOpensAt} /></div>
+                </div>
+              </>
+            ) : (
+              <NextRound stock={stock} data={data} slot={d.current} duration={duration} target={target} />
+            )}
             <MyPositions stock={stock} data={data} />
-            <LiveRound data={data} slot={d.live} target={target} />
             <PreviousRound data={data} slot={d.previous} target={target} />
           </>
         )}
@@ -163,6 +186,7 @@ function NextRound({ stock, data, slot, duration, target }: { stock: StockView; 
   const up = big(slot.round?.upPool), down = big(slot.round?.downPool);
   const closesAt = slot.lockTime - cfg.betCutoff;
   const open = now < closesAt && !cfg.paused;
+  const startsIn = slot.lockTime - now;
 
   const acct = useReadContracts({
     contracts: address && publicEnv.usdc ? [
@@ -175,7 +199,7 @@ function NextRound({ stock, data, slot, duration, target }: { stock: StockView; 
   const allowance = acct.data?.[1]?.result as bigint | undefined;
   const min = big(cfg.minBet), max = big(cfg.maxBet);
   const reason = useMemo(() => {
-    if (!open) return cfg.paused ? "Betting is paused" : "Betting closed — the next round opens in a moment";
+    if (!open) return cfg.paused ? "Betting is paused" : "Betting closed — the round is starting";
     if (data.tradable === false) return "Price feed not updating — betting paused";
     if (!units || units <= 0n) return "Enter an amount";
     if (units < min) return `Minimum bet ${fmtUsdc(min)}`;
@@ -188,9 +212,12 @@ function NextRound({ stock, data, slot, duration, target }: { stock: StockView; 
 
   return (
     <div className="space-y-3 rounded-2xl border border-border p-4">
-      <div className="flex items-center justify-between">
-        <div className="font-semibold">Next round · {label(duration)}{target ? ` · ${targetLabel(target)}` : ""}</div>
-        <div className="text-xs text-muted">{open ? <>Betting closes in <Countdown to={closesAt} /></> : "Locking…"}</div>
+      <div className="space-y-1 text-center">
+        <div className="text-xs text-muted">Next round · {label(duration)}{target ? ` · ${targetLabel(target)}` : ""}</div>
+        <div className={cn("text-lg font-semibold", startsIn <= 10 && "text-warn")}>
+          {startsIn > 0 ? <>Next round starting in <Ticking to={slot.lockTime} />…</> : "Starting…"}
+        </div>
+        <div className="text-xs text-muted">{open ? <>Betting closes in <Ticking to={closesAt} /></> : "Betting closed"}</div>
       </div>
       {target !== 0 && (
         <div className="rounded-xl bg-surface-2 px-3 py-2 text-sm">
@@ -279,7 +306,7 @@ function LiveRound({ data, slot, target }: { data: StockRounds; slot: RoundSlot;
         </div>
       </div>
       {!slot.round ? (
-        <div className="text-xs text-muted">Nobody bet in this round — betting for it closed when it locked. Place a bet on the next round above.</div>
+        <div className="text-xs text-muted">Nobody bet in this round. Betting opens again for the next one when it ends.</div>
       ) : (
         <>
           <Pools up={up} down={down} feeBps={slot.round.feeBps} target={target} />
@@ -394,7 +421,7 @@ function MyPositions({ stock, data }: { stock: StockView; data: StockRounds }) {
                   <span className="tabular">{fmtUsdc(stake)}</span>
                 </div>
                 <div className="text-xs text-muted">
-                  {phase === "betting" && <>Locks in <Countdown to={b.lockTime} /></>}
+                  {phase === "betting" && <>Starts in <Countdown to={b.lockTime} /></>}
                   {phase === "live" && <>Ends in <Countdown to={b.closeTime} /></>}
                   {phase === "settling" && "Settling…"}
                   {phase === "final" && (b.outcome === "REFUND" || b.outcome === "INVALID" ? "Refund" : "Won")}

@@ -4,6 +4,10 @@
 
 /* Design tokens: deep navy/violet surfaces with a violet accent; UP/DOWN stay green/red. Dark is the default. */
 :root {
+  --headline-top: #8a79d9;
+  --headline-mid: #6f5ccc;
+  --headline-bottom: #5a45bf;
+  --headline: #14122b;
   --bg: #f7f6fd;
   --surface: #ffffff;
   --surface-2: #f1effb;
@@ -25,6 +29,10 @@
 }
 
 .dark {
+  --headline-top: #bfb2e7;
+  --headline-mid: #a291de;
+  --headline-bottom: #8570d3;
+  --headline: #ffffff;
   --bg: #0b0a17;
   --surface: #121121;
   --surface-2: #191829;
@@ -96,7 +104,8 @@ body {
 
 /* two-tone headline */
 .text-gradient {
-  background: linear-gradient(90deg, var(--lavender), #8a72ff 60%, var(--lavender));
+  /* muted lavender, lighter at the top of the letters and deeper at the bottom (sampled from the reference) */
+  background: linear-gradient(180deg, var(--headline-top) 0%, var(--headline-mid) 55%, var(--headline-bottom) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

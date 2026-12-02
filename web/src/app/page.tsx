@@ -53,7 +53,7 @@ export default function Home() {
       {/* hero */}
       <section className="relative grid items-center gap-8 overflow-hidden pt-2 md:grid-cols-[1.5fr_1fr]">
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-          <h1 className="text-[40px] font-semibold leading-[1.04] tracking-[-0.03em] md:text-[64px]">
+          <h1 className="text-[40px] font-medium leading-[1.06] tracking-[-0.035em] text-[var(--headline)] md:text-[64px]">
             Call every stock,
             <br />
             <span className="text-gradient">up or down. 24/7.</span>

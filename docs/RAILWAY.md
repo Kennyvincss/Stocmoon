@@ -64,6 +64,7 @@ Open the service, then **Deployments → View logs**. Within a minute you should
 - Every push to `main` that touches the bot (`services/`, `packages/core/`, `contracts/config/`,
   `contracts/deployments/`) redeploys it automatically.
 - The bot is one small Node process. Railway bills by usage; see railway.com/pricing for the current trial and plans.
-- Keep the operator wallet funded with Base Sepolia ETH for gas (price updates and settling rounds; roughly 0.01–0.02
-  test ETH a day). With the parimutuel rounds contract deployed it needs **no USDC**: traders' bets are the pool.
+- Keep the operator wallet funded with Base Sepolia ETH for gas. Prices are published only when needed — every 4
+  minutes per stock, plus at the start and end of every round that has bets — roughly 0.002 test ETH a day
+  (`INTRADAY_PUSH_MODE=continuous` publishes every 30s instead, about 5× more). With the parimutuel rounds contract deployed it needs **no USDC**: traders' bets are the pool.
   (Without it, the older AMM markets need about 1 USDC each.) The logs show `insufficient funds` when ETH runs low.

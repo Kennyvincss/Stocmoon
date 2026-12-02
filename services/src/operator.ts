@@ -48,6 +48,10 @@ const HOURS: IntradayHours = process.env.INTRADAY_HOURS === "regular" ? "regular
 const inSession = (ms: number) => ALWAYS || IGNORE_HOURS || isIntradayOpen(ms, HOURS);
 const canSchedule = (now: number, close: number) => ALWAYS || IGNORE_HOURS || canScheduleIntradayIn(HOURS, now, close);
 const ALL_DURATIONS = "300,900,1800,3600,14400,86400,604800,2592000";
+/** "scheduled" (default, gas saver) or "continuous" price publishing — see duePrices() */
+const PUSH_MODE: "scheduled" | "continuous" = process.env.INTRADAY_PUSH_MODE === "continuous" ? "continuous" : "scheduled";
+/** publish a round's start/end price at most this many seconds before the boundary */
+const PRE_PUSH_S = 8;
 
 /** Latest per-share price and its time for each symbol from the configured source. */
 async function latestPrices(symbols: string[]): Promise<Record<string, { p: number; t: number }>> {
@@ -163,7 +167,35 @@ export async function setupIntraday() {
   }
 
   let warnedMissing = "";
+  /**
+   * Gas saver (default, INTRADAY_PUSH_MODE=scheduled): a stock's price is published only when it is needed —
+   *  - heartbeat: every INTRADAY_HEARTBEAT_S (240s), keeping the feed inside its 300s freshness limit so bets are accepted
+   *    (all stocks together, so one price fetch serves them all)
+   *  - just before the start and the end of every round that has bets (the prices the round settles on), and just after
+   *    its end (the next round the settlement proof needs)
+   * INTRADAY_PUSH_MODE=continuous publishes on every price change instead (every INTRADAY_PUSH_INTERVAL_MS).
+   */
+  function duePrices(blockTs: number): Set<string> {
+    const due = new Set<string>();
+    if (symbols.some((x) => blockTs - lastTs[x]! >= heartbeat)) {
+      for (const x of symbols) if (blockTs - lastTs[x]! >= heartbeat - 60) due.add(x);
+    }
+    for (const pending of pendingBy.values()) {
+      for (const rd of pending.values()) {
+        const sym = pseudo.get(rd.asset.toLowerCase());
+        if (!sym || rd.outcome !== "NONE") continue;
+        for (const T of [rd.lockTime, rd.closeTime]) {
+          if (blockTs >= T - PRE_PUSH_S && blockTs < T && lastTs[sym]! < T - PRE_PUSH_S) due.add(sym);
+        }
+        if (blockTs > rd.closeTime && lastTs[sym]! <= rd.closeTime) due.add(sym);
+      }
+    }
+    return due;
+  }
+
   async function publishPrices(blockTs: number) {
+    const due = PUSH_MODE === "scheduled" ? duePrices(blockTs) : new Set(symbols);
+    if (!due.size) return;
     await refreshMultipliers();
     const trades = await latestPrices(symbols);
     for (const [sym, tr] of Object.entries(trades)) lastTrade[sym] = tr.t;
@@ -180,6 +212,13 @@ export async function setupIntraday() {
       const mult = multipliers[s];
       if (!mult) continue; // never publish a share price where a token price is expected
       const answer = BigInt(Math.round(tr.p * mult * 1e8));
+      if (PUSH_MODE === "scheduled") {
+        if (!due.has(s) || blockTs <= lastTs[s]!) continue;
+        // the price was fetched just now; chain time is what the round boundaries and proofs use
+        calls.push({ address: cfg[s]!.feed, abi: mirrorAggregatorAbi, functionName: "pushRound", args: [BigInt(blockTs), answer, BigInt(blockTs), BigInt(blockTs)], label: s });
+        pending.push({ s, updatedAt: blockTs, answer });
+        continue;
+      }
       let updatedAt: number;
       const stale = blockTs - lastTs[s]! >= heartbeat;
       // publish on a price change, or on the heartbeat (keeps the feed fresh); saves gas across many stocks
@@ -325,7 +364,8 @@ export async function setupIntraday() {
       await settleRounds(addr, blockTs).catch((e) => log("operator", "rounds tick failed", { contract: addr, error: (e as Error).message.slice(0, 160) }));
     }
   }
-  async function settleRounds(rounds: Address, blockTs: number) {
+  /** Picks up rounds that received their first bet (cheap: one read when nothing changed). */
+  async function discoverRounds(rounds: Address) {
     let roundsCursor = cursors.get(rounds) ?? 0;
     const pendingRounds = pendingBy.get(rounds) ?? new Map<string, RoundData>();
     pendingBy.set(rounds, pendingRounds);
@@ -342,6 +382,11 @@ export async function setupIntraday() {
       cursors.set(rounds, roundsCursor);
       if (!ids.length) break;
     }
+    return pendingRounds;
+  }
+
+  async function settleRounds(rounds: Address, blockTs: number) {
+    const pendingRounds = await discoverRounds(rounds);
     const due = [...pendingRounds.values()].filter((r) => blockTs > r.closeTime);
     if (!due.length) return;
     // refresh pools (bets may have arrived after we first saw the round)
@@ -391,11 +436,18 @@ export async function setupIntraday() {
       log("operator", `US market closed: settling and recycling only (prices resume ${next ? formatEt(next) : "next trading day"})`, { hours: HOURS });
     }
     announcedClosed = !open;
-    if (open && Date.now() - lastPush >= pushEvery) {
+    if (open && PUSH_MODE === "scheduled") {
+      // new bets must be seen before their round starts, so the start price is published on time
+      if (d.rounds) await discoverRounds(d.rounds).catch(() => undefined);
+      await publishPrices(blockTs);
+    } else if (open && Date.now() - lastPush >= pushEvery) {
       lastPush = Date.now();
       await publishPrices(blockTs);
     }
-    if (Date.now() - lastKeep >= keeperEvery) {
+    // settlement batches can take several seconds: never start one right before a round boundary that needs a price
+    const boundarySoon = PUSH_MODE === "scheduled" && [...pendingBy.values()].some((m) =>
+      [...m.values()].some((rd) => rd.outcome === "NONE" && [rd.lockTime, rd.closeTime].some((T) => T > blockTs && T - blockTs <= 25)));
+    if (!boundarySoon && Date.now() - lastKeep >= keeperEvery) {
       lastKeep = Date.now();
       const now = Number((await client.getBlock()).timestamp);
       await keeperTick(now);

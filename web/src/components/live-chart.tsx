@@ -161,12 +161,6 @@ export function LiveChart({
                 {change >= 0 ? "▲" : "▼"} {fmtUsd(Math.abs(change))} ({((change / base) * 100).toFixed(2)}%){entry ? " vs entry" : ""}
               </span>
             ) : null}
-            <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs", isLive ? "bg-up-soft text-up" : "bg-surface-2 text-muted")}>
-              <span className={cn("h-1.5 w-1.5 rounded-full", isLive ? "animate-pulse bg-up" : "bg-muted")} />
-              {d && d.source !== "reference"
-                ? isLive ? (d.session === "24/7" ? `Live · 24/7 (${provider})` : `Live · ${provider}`) : "Market closed · last trade"
-                : d?.liveConfigured === false ? "Reference price · live feed not configured" : "Reference price"}
-            </span>
             {sentiment && (
               <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted">
                 Sentiment <b className={sentiment.up >= 0.5 ? "text-up" : "text-down"}>{sentiment.up >= 0.5 ? "UP" : "DOWN"} {Math.round(Math.max(sentiment.up, 1 - sentiment.up) * 100)}%</b>

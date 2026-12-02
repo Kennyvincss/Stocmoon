@@ -53,12 +53,12 @@ export default function Home() {
       {/* hero */}
       <section className="relative grid items-center gap-8 overflow-hidden pt-2 md:grid-cols-[1.5fr_1fr]">
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-          <h1 className="text-4xl font-semibold leading-[1.05] tracking-tight md:text-6xl">
+          <h1 className="text-[40px] font-semibold leading-[1.04] tracking-[-0.03em] md:text-[64px]">
             Call every stock,
             <br />
             <span className="text-gradient">up or down. 24/7.</span>
           </h1>
-          <p className="mt-4 max-w-xl text-base text-muted md:text-lg">
+          <p className="mt-4 max-w-lg text-[15px] leading-relaxed text-muted">
             Prediction rounds on tokenized stocks — from 5 minutes to 30 days, nights and weekends included. Winners share the
             pool, settled onchain on Base.
           </p>
@@ -126,7 +126,7 @@ function Spotlight({ stock }: { stock: StockView }) {
         <Link href={`/stocks/${stock.address}`} className="text-xs text-muted hover:text-text">Trade →</Link>
       </CardHeader>
       <CardContent className="pt-3">
-        <div className="tabular text-3xl font-semibold">{live.data?.price ? fmtUsd(live.data.price) : "…"}</div>
+        <div className="tabular text-[28px] font-semibold tracking-tight">{live.data?.price ? fmtUsd(live.data.price) : "…"}</div>
         <div className="mt-3"><PriceChart address={stock.address} /></div>
       </CardContent>
     </Card>

@@ -4,43 +4,45 @@
 
 /* Design tokens: deep navy/violet surfaces with a violet accent; UP/DOWN stay green/red. Dark is the default. */
 :root {
-  --bg: #f6f5fd;
+  --bg: #f7f6fd;
   --surface: #ffffff;
-  --surface-2: #f0eefc;
-  --border: #e4e1f5;
-  --text: #15132b;
-  --muted: #6b6890;
-  --up: #0e9f6e;
+  --surface-2: #f1effb;
+  --border: #e5e2f3;
+  --text: #17152b;
+  --muted: #6e6b8a;
+  --up: #12a372;
   --up-soft: #e3f6ee;
-  --down: #e0464e;
-  --down-soft: #fde8e9;
-  --accent: #6d28d9;
+  --down: #e2475a;
+  --down-soft: #fde8eb;
+  --accent: #5b3df5;
   --accent-fg: #ffffff;
-  --accent-soft: rgba(109, 40, 217, 0.1);
+  --accent-soft: rgba(91, 61, 245, 0.09);
+  --lavender: #6d55f2;
   --warn: #b7791f;
   --warn-soft: #fdf3e1;
-  --ring: #8b5cf6;
-  --glow: rgba(124, 58, 237, 0.12);
+  --ring: #7c66ff;
+  --glow: rgba(111, 76, 255, 0.1);
 }
 
 .dark {
-  --bg: #08071a;
-  --surface: #100f27;
-  --surface-2: #19173a;
-  --border: #262352;
-  --text: #f3f1ff;
-  --muted: #8f8cb4;
-  --up: #2fd08a;
-  --up-soft: #0f2a24;
-  --down: #ff5c74;
-  --down-soft: #2e1424;
-  --accent: #7c3aed;
+  --bg: #0b0a17;
+  --surface: #121121;
+  --surface-2: #191829;
+  --border: #23213a;
+  --text: #f0eff8;
+  --muted: #8b89a6;
+  --up: #34d399;
+  --up-soft: rgba(52, 211, 153, 0.1);
+  --down: #f6596d;
+  --down-soft: rgba(246, 89, 109, 0.1);
+  --accent: #6f4cff;
   --accent-fg: #ffffff;
-  --accent-soft: rgba(124, 58, 237, 0.18);
+  --accent-soft: rgba(111, 76, 255, 0.14);
+  --lavender: #9d8cfb;
   --warn: #f0b552;
-  --warn-soft: #2a2010;
-  --ring: #8b5cf6;
-  --glow: rgba(124, 58, 237, 0.28);
+  --warn-soft: rgba(240, 181, 82, 0.1);
+  --ring: #7c66ff;
+  --glow: rgba(111, 76, 255, 0.16);
 }
 
 @theme inline {
@@ -57,16 +59,20 @@
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
   --color-accent-soft: var(--accent-soft);
+  --color-lavender: var(--lavender);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
   --color-ring: var(--ring);
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
   --radius-xl: 1rem;
   --radius-2xl: 1.25rem;
 }
 
 html {
+  /* the reference design runs small: ~15px base, so every rem-based size (text and spacing) scales down slightly */
+  font-size: 15px;
+  letter-spacing: -0.005em;
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -74,8 +80,7 @@ html {
 
 body {
   background:
-    radial-gradient(60rem 30rem at 85% -10%, var(--glow), transparent 60%),
-    radial-gradient(40rem 25rem at 0% 110%, var(--glow), transparent 60%),
+    radial-gradient(48rem 26rem at 80% -12%, var(--glow), transparent 60%),
     var(--bg);
   background-attachment: fixed;
   min-height: 100dvh;
@@ -83,15 +88,15 @@ body {
 
 /* glassy panels: a hairline top highlight over the surface */
 .panel {
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
   border: 1px solid var(--border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 30px -18px rgba(8, 7, 26, 0.45);
-  backdrop-filter: blur(10px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+  backdrop-filter: blur(8px);
 }
 
 /* two-tone headline */
 .text-gradient {
-  background: linear-gradient(90deg, #a78bfa, #7c3aed 55%, #c4b5fd);
+  background: linear-gradient(90deg, var(--lavender), #8a72ff 60%, var(--lavender));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

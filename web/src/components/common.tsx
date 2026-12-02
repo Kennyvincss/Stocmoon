@@ -48,7 +48,7 @@ export function StaleBanner({ source, fetchedAt, error }: { source: string; fetc
 
 export function EmptyState({ title, body, action }: { title: string; body?: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border px-6 py-14 text-center">
+    <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border px-6 py-14 text-center">
       <Inbox className="h-8 w-8 text-muted" />
       <div className="font-medium">{title}</div>
       {body && <div className="max-w-md text-sm text-muted">{body}</div>}

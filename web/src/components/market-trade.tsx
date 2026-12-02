@@ -114,7 +114,7 @@ export function MarketTrade({ market, currentPrice, defaultSide = "yes" }: Marke
           const isUpSide = s === "yes";
           return (
             <button key={s} onClick={() => setSide(s)}
-              className={cn("relative flex flex-col items-start gap-1 rounded-2xl border px-4 py-4 text-left transition-colors",
+              className={cn("relative flex flex-col items-start gap-1 rounded-xl border px-4 py-4 text-left transition-colors",
                 active ? (isUpSide ? "border-up bg-up-soft" : "border-down bg-down-soft") : "border-border hover:bg-surface-2")}>
               <span className={cn("flex items-center gap-1 text-lg font-semibold", isUpSide ? "text-up" : "text-down")}>
                 {market.kind === "UP_DOWN" && (isUpSide ? <ArrowUpRight className="h-5 w-5" /> : <ArrowDownRight className="h-5 w-5" />)}
@@ -127,7 +127,7 @@ export function MarketTrade({ market, currentPrice, defaultSide = "yes" }: Marke
       </div>
 
       {/* amount */}
-      <div className="rounded-2xl bg-surface-2 p-4">
+      <div className="rounded-xl bg-surface-2 p-4">
         <div className="flex items-center justify-between text-xs text-muted">
           <span>Amount</span>
           <button className="tabular hover:text-text" disabled={balance === undefined}

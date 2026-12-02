@@ -121,7 +121,7 @@ export function RoundsPanel({ stock }: { stock: StockView }) {
             {d.phase === "live" ? (
               <>
                 <LiveRound data={data} slot={d.current} target={target} />
-                <div className="rounded-2xl border border-dashed border-border p-4 text-center">
+                <div className="rounded-xl border border-dashed border-border p-4 text-center">
                   <div className="text-xs text-muted">Round in progress — no bets until it ends</div>
                   <div className="mt-1 font-semibold">Next round opens for betting in <Ticking to={d.nextBettingOpensAt} /></div>
                 </div>
@@ -215,7 +215,7 @@ function NextRound({ stock, data, slot, duration, target }: { stock: StockView; 
   const est = units && units > 0n ? payoutMultiplier(side, up, down, cfg.feeBps, units) : null;
 
   return (
-    <div className="space-y-3 rounded-2xl border border-border p-4">
+    <div className="space-y-3 rounded-xl border border-border p-4">
       <div className="space-y-1 text-center">
         <div className="text-xs text-muted">Next round · {label(duration)}{target ? ` · ${targetLabel(target)}` : ""}</div>
         <div className={cn("text-lg font-semibold", startsIn <= 10 && "text-warn")}>
@@ -236,7 +236,7 @@ function NextRound({ stock, data, slot, duration, target }: { stock: StockView; 
       <div className="grid grid-cols-2 gap-2">
         {(["UP", "DOWN"] as const).map((s) => (
           <button key={s} onClick={() => setSide(s)}
-            className={cn("flex items-center justify-center gap-1 rounded-2xl border px-4 py-3 text-lg font-semibold transition-colors",
+            className={cn("flex items-center justify-center gap-1 rounded-xl border px-4 py-3 text-lg font-semibold transition-colors",
               side === s ? (s === "UP" ? "border-up bg-up-soft text-up" : "border-down bg-down-soft text-down") : "border-border hover:bg-surface-2",
               s === "UP" ? "text-up" : "text-down")}>
             {target === 0 && (s === "UP" ? <ArrowUpRight className="h-5 w-5" /> : <ArrowDownRight className="h-5 w-5" />)}{s === "UP" ? names.up : names.down}
@@ -302,7 +302,7 @@ function LiveRound({ data, slot, target }: { data: StockRounds; slot: RoundSlot;
       : ((target > 0 ? nowPx >= goal! : nowPx <= goal!) ? "YES" : "NO")
     : null;
   return (
-    <div className="space-y-2 rounded-2xl border border-border p-4">
+    <div className="space-y-2 rounded-xl border border-border p-4">
       <div className="flex items-center justify-between">
         <div className="font-semibold">Live round</div>
         <div className="text-xs text-muted">Ends in <Countdown to={slot.closeTime} /></div>
@@ -337,7 +337,7 @@ function PreviousRound({ data, slot, target }: { data: StockRounds; slot: RoundS
   const outcome = r.outcome === "NONE" ? "Settling…" : r.outcome === "REFUND" ? "Refunded (tie or one-sided)" : r.outcome === "INVALID" ? "Void — refunded"
     : `${r.outcome === "UP" ? names.up : names.down} won${target ? (r.outcome === "UP" ? " · target reached" : " · target missed") : ""}`;
   return (
-    <div className="space-y-2 rounded-2xl border border-border p-4 text-sm">
+    <div className="space-y-2 rounded-xl border border-border p-4 text-sm">
       <div className="flex items-center justify-between">
         <div className="font-semibold">Last round</div>
         <div className={cn("text-xs font-medium", r.outcome === "UP" ? "text-up" : r.outcome === "DOWN" ? "text-down" : "text-muted")}>{outcome}</div>
@@ -394,7 +394,7 @@ function MyPositions({ stock, data }: { stock: StockView; data: StockRounds }) {
   }
 
   return (
-    <div className="space-y-2 rounded-2xl border border-accent/40 p-4">
+    <div className="space-y-2 rounded-xl border border-accent/40 p-4">
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="font-semibold">Your positions in {stock.symbol.replace(/c$/, "")}</div>

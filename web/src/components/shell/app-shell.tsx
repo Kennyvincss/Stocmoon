@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ConnectButton } from "@rainbow-me/rainbowkit";
+import { WalletButton } from "@/components/wallet-button";
 import { ArrowRight, Moon, Sparkles, Sun } from "lucide-react";
 import { useAccount, useReadContract } from "wagmi";
 import { erc20Abi } from "viem";
@@ -54,10 +54,10 @@ function PortfolioShortcut() {
 function NavLink({ href, label, Icon, active }: { href: string; label: string; Icon: React.ComponentType<{ className?: string }>; active: boolean }) {
   return (
     <Link href={href}
-      className={cn("relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted transition-colors hover:text-text",
+      className={cn("relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-muted transition-colors hover:text-text",
         active && "text-text")}>
-      {active && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-xl bg-accent-soft ring-1 ring-accent/25" transition={{ type: "spring", duration: 0.35 }} />}
-      <Icon className={cn("relative h-4 w-4", active && "text-accent")} />
+      {active && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-lg bg-accent-soft" transition={{ type: "spring", duration: 0.35 }} />}
+      <Icon className={cn("relative h-[15px] w-[15px]", active && "text-lavender")} />
       <span className="relative">{label}</span>
     </Link>
   );
@@ -67,8 +67,8 @@ function GuideCard() {
   return (
     <div className="panel space-y-2 rounded-xl p-3">
       <div className="flex items-center justify-between">
-        <span className="text-sm font-semibold">New here?</span>
-        <span className="rounded-md bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent-fg">Guide</span>
+        <span className="text-[13px] font-medium">New here?</span>
+        <span className="rounded-md bg-accent px-1.5 py-0.5 text-[10px] font-medium text-accent-fg">Guide</span>
       </div>
       <p className="text-xs leading-relaxed text-muted">Get free test ETH and USDC, then place your first bet in two minutes.</p>
       <Link href="/guide" className="flex h-8 items-center justify-center rounded-lg border border-border bg-surface-2 text-xs font-medium hover:border-accent/50">
@@ -84,13 +84,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh">
       {/* desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-border bg-surface/60 px-4 py-5 backdrop-blur-xl lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-56 flex-col border-r border-border bg-bg/80 px-3 py-5 backdrop-blur-xl lg:flex">
         <Link href="/" className="px-2"><Logo /></Link>
-        <div className="mt-8 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted/80">Overview</div>
+        <div className="mt-8 px-2.5 text-[10px] font-medium uppercase tracking-[0.12em] text-muted/70">Overview</div>
         <nav className="mt-2 flex flex-col gap-1">
           {NAV.map(({ href, label, icon }) => <NavLink key={href} href={href} label={label} Icon={icon} active={isActive(pathname, href)} />)}
         </nav>
-        <div className="mt-6 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted/80">Help</div>
+        <div className="mt-6 px-2.5 text-[10px] font-medium uppercase tracking-[0.12em] text-muted/70">Help</div>
         <nav className="mt-2 flex flex-col gap-1">
           {HELP_NAV.map(({ href, label, icon }) => <NavLink key={href} href={href} label={label} Icon={icon} active={isActive(pathname, href)} />)}
         </nav>
@@ -105,24 +105,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      <div className="lg:pl-60">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-bg/70 px-4 backdrop-blur-xl md:px-8">
+      <div className="lg:pl-56">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-bg/70 px-4 backdrop-blur-xl md:px-8">
           <Link href="/" className="lg:hidden"><Logo withText={false} /></Link>
-          <Link href="/markets" className="group hidden items-center gap-2 text-sm text-muted hover:text-text md:flex">
-            <span className="inline-flex items-center gap-1 rounded-lg bg-accent px-2 py-0.5 text-xs font-semibold text-accent-fg">
+          <Link href="/markets" className="group hidden items-center gap-2 text-[13px] text-text/90 hover:text-text md:flex">
+            <span className="inline-flex items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 text-[11px] font-medium text-accent-fg">
               <Sparkles className="h-3 w-3" /> Now live
             </span>
             Rounds on every stock, 24/7
             <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
           </Link>
           <div className="flex items-center gap-2">
-            <Link href="/guide" className="hidden rounded-xl border border-border px-3 py-1.5 text-sm font-medium text-muted hover:text-text sm:block">
+            <Link href="/guide" className="hidden rounded-lg border border-border px-3 py-1.5 text-[13px] text-text/90 hover:border-accent/50 sm:block">
               Get test funds
             </Link>
-            <button onClick={toggle} className="rounded-xl p-2 text-muted hover:bg-surface-2 hover:text-text" aria-label="Toggle theme">
+            <button onClick={toggle} className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-text" aria-label="Toggle theme">
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
-            <ConnectButton chainStatus="icon" accountStatus={{ smallScreen: "avatar", largeScreen: "full" }} showBalance={false} />
+            <WalletButton />
           </div>
         </header>
 

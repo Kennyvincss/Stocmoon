@@ -14,7 +14,7 @@ export function StockCard({ stock, index = 0 }: { stock: StockView; index?: numb
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index, 12) * 0.02 }}>
       <Link href={`/stocks/${stock.address}`}
-        className="group flex items-center gap-3 panel rounded-2xl p-4 transition-colors hover:border-accent/50">
+        className="group flex items-center gap-3 panel rounded-xl p-4 transition-colors hover:border-accent/50">
         <StockLogo src={stock.iconUrl} symbol={stock.symbol} size={44} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -88,7 +88,7 @@ export function MarketCard({ market }: { market: MarketView }) {
     market.kind === "BATTLE" ? `${a?.symbol ?? "?"} vs ${b?.symbol ?? "?"}` : market.kind === "EVENT" ? market.question ?? `Event #${market.id}` : `${a?.symbol ?? "?"} · UP or DOWN`;
   const entry = market.kind === "UP_DOWN" && a?.decimals != null ? feedToNumber(market.openPriceA, a.decimals) : null;
   return (
-    <Link href={`/m/${market.id}`} className="flex flex-col gap-4 panel rounded-2xl p-4 transition-colors hover:border-accent/50">
+    <Link href={`/m/${market.id}`} className="flex flex-col gap-4 panel rounded-xl p-4 transition-colors hover:border-accent/50">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <div className="flex -space-x-2">

@@ -4,11 +4,11 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl font-medium transition-[background,color,transform,opacity] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 select-none",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-[background,color,transform,opacity] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 select-none",
   {
     variants: {
       variant: {
-        default: "bg-accent text-accent-fg shadow-[0_8px_24px_-10px_var(--accent)] hover:brightness-110",
+        default: "bg-accent text-accent-fg hover:brightness-110",
         outline: "border border-border bg-surface/40 hover:bg-surface-2",
         ghost: "hover:bg-surface-2",
         subtle: "bg-surface-2 hover:bg-border",
@@ -16,10 +16,10 @@ const buttonVariants = cva(
         down: "bg-down text-white hover:opacity-90",
       },
       size: {
-        sm: "h-8 px-3 text-sm",
-        md: "h-10 px-4 text-sm",
-        lg: "h-12 px-6 text-base",
-        xl: "h-14 px-6 text-lg",
+        sm: "h-8 px-3 text-[13px]",
+        md: "h-9 px-3.5 text-[13px]",
+        lg: "h-10 px-5 text-sm",
+        xl: "h-12 px-6 text-base",
         icon: "h-9 w-9",
       },
     },

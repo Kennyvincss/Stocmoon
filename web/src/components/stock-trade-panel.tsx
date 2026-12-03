@@ -56,7 +56,7 @@ export function StockTradePanel({ stock, markets }: { stock: StockView; markets:
                   <button key={d.duration} disabled={!d.enabled} onClick={() => setDuration(d.duration)}
                     title={d.enabled ? undefined : "Not enabled: the reference feed's update frequency doesn't support this duration reliably"}
                     className={cn("relative rounded-full px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-35",
-                      selected === d.duration ? "bg-accent text-accent-fg" : "bg-surface-2 text-muted hover:text-text")}>
+                      selected === d.duration ? "bg-grad-accent" : "bg-surface-2 text-muted hover:text-text")}>
                     {DURATION_LABELS[d.duration] ?? `${d.duration}s`}
                     {hasMarket && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-up" />}
                   </button>

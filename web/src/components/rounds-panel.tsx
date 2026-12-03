@@ -73,7 +73,7 @@ export function RoundsPanel({ stock }: { stock: StockView }) {
               const active = k.id === 0 ? target === 0 : target !== 0;
               return (
                 <button key={k.id} onClick={() => setTarget(k.id === 0 ? 0 : lastTarget)}
-                  className={cn("rounded-full px-3 py-1.5 transition-colors", active ? "bg-accent text-accent-fg" : "text-muted hover:text-text")}>
+                  className={cn("rounded-full px-3 py-1.5 transition-colors", active ? "bg-grad-accent" : "text-muted hover:text-text")}>
                   {k.name}
                 </button>
               );
@@ -103,7 +103,7 @@ export function RoundsPanel({ stock }: { stock: StockView }) {
               return (
                 <button key={x.duration} disabled={!x.enabled} onClick={() => setDuration(x.duration)}
                   className={cn("relative rounded-full px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-35",
-                    duration === x.duration ? "bg-accent text-accent-fg" : "bg-surface-2 text-muted hover:text-text")}>
+                    duration === x.duration ? "bg-grad-accent" : "bg-surface-2 text-muted hover:text-text")}>
                   {label(x.duration)}
                   {pooled && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-up" title="This round has bets" />}
                 </button>
@@ -237,8 +237,8 @@ function NextRound({ stock, data, slot, duration, target }: { stock: StockView; 
         {(["UP", "DOWN"] as const).map((s) => (
           <button key={s} onClick={() => setSide(s)}
             className={cn("flex items-center justify-center gap-1 rounded-xl border px-4 py-3 text-lg font-semibold transition-colors",
-              side === s ? (s === "UP" ? "border-up bg-up-soft text-up" : "border-down bg-down-soft text-down") : "border-border hover:bg-surface-2",
-              s === "UP" ? "text-up" : "text-down")}>
+              side === s ? (s === "UP" ? "border-transparent bg-grad-up" : "border-transparent bg-grad-down")
+                : cn("border-border bg-grad-subtle hover:brightness-125", s === "UP" ? "text-up" : "text-down"))}>
             {target === 0 && (s === "UP" ? <ArrowUpRight className="h-5 w-5" /> : <ArrowDownRight className="h-5 w-5" />)}{s === "UP" ? names.up : names.down}
           </button>
         ))}

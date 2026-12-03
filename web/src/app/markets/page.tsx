@@ -75,7 +75,7 @@ export default function MarketsPage() {
         <span className="mx-1 h-4 w-px bg-border" />
         {presentCategories.map((c) => (
           <button key={c} onClick={() => setCategory(category === c ? null : c)}
-            className={cn("rounded-full px-3 py-1 text-xs font-medium", category === c ? "bg-accent text-accent-fg" : "bg-surface-2 text-muted hover:text-text")}>
+            className={cn("rounded-full px-3 py-1 text-xs font-medium", category === c ? "bg-grad-accent" : "bg-surface-2 text-muted hover:text-text")}>
             {c}
           </button>
         ))}

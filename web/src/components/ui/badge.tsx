@@ -9,7 +9,7 @@ const badge = cva("inline-flex shrink-0 items-center gap-1 whitespace-nowrap rou
       up: "bg-up-soft text-up",
       down: "bg-down-soft text-down",
       warn: "bg-warn-soft text-warn",
-      solid: "bg-accent text-accent-fg",
+      solid: "bg-grad-accent",
     },
   },
   defaultVariants: { tone: "neutral" },

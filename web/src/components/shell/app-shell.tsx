@@ -68,7 +68,7 @@ function GuideCard() {
     <div className="panel space-y-2 rounded-xl p-3">
       <div className="flex items-center justify-between">
         <span className="text-[13px] font-medium">New here?</span>
-        <span className="rounded-md bg-accent px-1.5 py-0.5 text-[10px] font-medium text-accent-fg">Guide</span>
+        <span className="rounded-md bg-grad-accent px-1.5 py-0.5 text-[10px] font-medium">Guide</span>
       </div>
       <p className="text-xs leading-relaxed text-muted">Get free test ETH and USDC, then place your first bet in two minutes.</p>
       <Link href="/guide" className="flex h-8 items-center justify-center rounded-lg border border-border bg-surface-2 text-xs font-medium hover:border-accent/50">
@@ -109,7 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-black/30 px-4 backdrop-blur-xl md:px-8">
           <Link href="/" className="lg:hidden"><Logo withText={false} /></Link>
           <Link href="/markets" className="group hidden items-center gap-2 text-[13px] text-text/90 hover:text-text md:flex">
-            <span className="inline-flex items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 text-[11px] font-medium text-accent-fg">
+            <span className="inline-flex items-center gap-1 rounded-md bg-grad-accent px-1.5 py-0.5 text-[11px] font-medium">
               <Sparkles className="h-3 w-3" /> Now live
             </span>
             Rounds on every stock, 24/7

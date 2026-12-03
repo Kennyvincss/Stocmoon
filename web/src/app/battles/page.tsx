@@ -92,7 +92,7 @@ function CreateBattle() {
         <div className="flex gap-1.5">
           {durations.map((x) => (
             <button key={x.duration} onClick={() => setDuration(x.duration)}
-              className={`rounded-full px-3 py-1.5 text-sm font-medium ${d === x.duration ? "bg-accent text-accent-fg" : "bg-surface-2 text-muted"}`}>
+              className={`rounded-full px-3 py-1.5 text-sm font-medium ${d === x.duration ? "bg-grad-accent" : "bg-surface-2 text-muted"}`}>
               {DURATION_LABELS[x.duration]}
             </button>
           ))}

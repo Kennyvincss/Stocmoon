@@ -69,7 +69,7 @@ export default function Home() {
         </motion.div>
         <div className="relative mx-auto hidden h-64 w-64 md:block">
           <div className="orb absolute inset-6 animate-[float_6s_ease-in-out_infinite]">
-            <div className="absolute inset-0 flex items-center justify-center opacity-90"><div className="scale-[2.6]"><Logo withText={false} /></div></div>
+            <div className="absolute inset-0 flex items-center justify-center opacity-90"><div className="scale-[2.2]"><Logo withText={false} tone="light" /></div></div>
           </div>
           <div className="orb-base absolute -bottom-2 left-1/2 h-10 w-56 -translate-x-1/2 rounded-[50%]" />
         </div>

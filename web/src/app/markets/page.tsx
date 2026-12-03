@@ -82,14 +82,14 @@ export default function MarketsPage() {
       </div>
 
       {q.isLoading ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 9 }, (_, i) => <Skeleton key={i} className="h-[74px]" />)}</div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 9 }, (_, i) => <Skeleton key={i} className="h-[74px]" />)}</div>
       ) : q.isError ? (
         <EmptyState title="Couldn't load stocks" body={(q.error as Error).message} />
       ) : list.length === 0 ? (
         <EmptyState title="No stocks match"
           body={view === "gainers" || view === "losers" ? "24h changes are only shown when they can be verified from recorded reference prices." : "Try a different search or filter."} />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{list.map((s, i) => <StockCard key={s.address} stock={s} index={i} />)}</div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{list.map((s, i) => <StockCard key={s.address} stock={s} index={i} />)}</div>
       )}
     </div>
   );

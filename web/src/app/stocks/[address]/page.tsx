@@ -95,7 +95,7 @@ export default function StockPage({ params }: { params: Promise<{ address: strin
           {others.length > 0 && (
             <div className="space-y-3">
               <h2 className="text-lg font-semibold">Other {stock.symbol} markets</h2>
-              <div className="grid gap-3 sm:grid-cols-2">{others.slice(0, 8).map((m) => <MarketCard key={m.id} market={m} />)}</div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{others.slice(0, 8).map((m) => <MarketCard key={m.id} market={m} />)}</div>
             </div>
           )}
         </div>

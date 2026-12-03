@@ -42,7 +42,7 @@ export default function ProfilePage({ params }: { params: Promise<{ address: str
         <CardHeader><CardTitle>Recent markets</CardTitle></CardHeader>
         <CardContent>
           {recent.length === 0 ? <p className="text-sm text-muted">No activity yet.</p> : (
-            <div className="grid gap-3 sm:grid-cols-2">{recent.map((p) => <div key={p.market.id} className="space-y-2"><MarketCard market={p.market} /><ShareButton marketId={p.market.id} className="w-full" /></div>)}</div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{recent.map((p) => <div key={p.market.id} className="space-y-2"><MarketCard market={p.market} /><ShareButton marketId={p.market.id} className="w-full" /></div>)}</div>
           )}
         </CardContent>
       </Card>

@@ -40,8 +40,8 @@ export default function BattlesPage() {
               <TabsTrigger value="resolved">Results</TabsTrigger>
             </TabsList>
           </Tabs>
-          {q.isLoading ? <div className="grid gap-3 sm:grid-cols-2">{[0, 1].map((i) => <Skeleton key={i} className="h-36" />)}</div>
-            : list.length ? <div className="grid gap-3 sm:grid-cols-2">{list.map((m) => <MarketCard key={m.id} market={m} />)}</div>
+          {q.isLoading ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{[0, 1].map((i) => <Skeleton key={i} className="h-36" />)}</div>
+            : list.length ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{list.map((m) => <MarketCard key={m.id} market={m} />)}</div>
               : <EmptyState title={tab === "live" ? "No live battles" : "Nothing here yet"} body={tab === "live" ? "Check back soon for the next battle." : undefined} />}
         </div>
         <CreateBattle />

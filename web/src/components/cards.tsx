@@ -12,7 +12,7 @@ import { Change, Countdown, StockLogo } from "@/components/common";
 
 export function StockCard({ stock, index = 0 }: { stock: StockView; index?: number }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index, 12) * 0.02 }}>
+    <motion.div className="min-w-0" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index, 12) * 0.02 }}>
       <Link href={`/stocks/${stock.address}`}
         className="group flex items-center gap-3 panel rounded-xl p-4 transition-colors hover:border-accent/50">
         <StockLogo src={stock.iconUrl} symbol={stock.symbol} size={44} />
@@ -23,7 +23,7 @@ export function StockCard({ stock, index = 0 }: { stock: StockView; index?: numb
           </div>
           <div className="truncate text-sm text-muted">{stock.name}</div>
         </div>
-        <div className="text-right">
+        <div className="shrink-0 text-right">
           <div className="tabular font-semibold">{fmtUsd(stock.onchain.feedPrice ?? stock.navPrice)}</div>
           <div className="text-xs"><Change value={stock.change24h} /></div>
         </div>
